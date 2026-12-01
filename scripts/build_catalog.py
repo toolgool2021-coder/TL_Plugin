@@ -26,6 +26,7 @@ def parse(src):
     if isinstance(v,(str,int,float,bool,list,tuple,dict,type(None))): out[t.id]=v
  return out
 def txt(v): return '' if v is None else json.dumps(v,ensure_ascii=False) if isinstance(v,(list,tuple,dict)) else str(v).strip()
+def truthy(v): return v is True or (isinstance(v,(int,float)) and v==1) or (isinstance(v,str) and v.strip().lower() in {'true','1','yes','deprecated','outdated','obsolete','устаревший','устарел'})
 def sem(v):
  m=re.match(r'^(\d+(?:\.\d+)*)(?:[-+.]?(alpha|beta|rc|pre|dev)[-. ]?(\d*)?)?',str(v).lstrip('vV'),re.I)
  if not m:return ((),0,0,str(v).lower())
@@ -39,7 +40,7 @@ def snap(path,sha,current=False):
  cats=m.get('__category__'); cats=cats if isinstance(cats,(list,tuple)) else [cats]
  notes=next((txt(m[k]) for k in ('__changelog__','__changes__','__change_log__','__release_notes__','__notes__') if txt(m.get(k))), '')
  url=f'{RAW}/{sha}/{path}'
- return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':txt(m.get('__min_version__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'commit':sha,'date':date,'message':notes or message,'size':len(src.encode()),'download_url':url,'source_url':url,'current':current}
+ return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':txt(m.get('__min_version__')),'max_version':txt(m.get('__max_version__')),'deprecated':truthy(m.get('__deprecated__')) or truthy(m.get('__status__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'commit':sha,'date':date,'message':notes or message,'size':len(src.encode()),'download_url':url,'source_url':url,'current':current}
 def main():
  PLUGINS.mkdir(exist_ok=True); OUT.parent.mkdir(exist_ok=True); head=git('rev-parse','HEAD'); paths=sorted(p.relative_to(ROOT).as_posix() for p in PLUGINS.rglob('*.plugin') if p.is_file()); commits={}; invalid=[]; groups={}; valid_paths=set()
  for path in paths:
