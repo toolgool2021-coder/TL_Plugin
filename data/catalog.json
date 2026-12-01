@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T11:47:44.549535+00:00",
-  "commit": "494d27659a7f8b1b44ace67c7df06d1c69115861",
+  "generated_at": "2026-12-01T12:55:43.651417+00:00",
+  "commit": "d0af6cbbb25d1b0325e02e28fb84aaf3a2d73a1f",
   "repository": "https://github.com/toolgool2021-coder/TL_Plugin",
   "plugins": [
     {
@@ -236,6 +236,37 @@
       "version_count": 2
     },
     {
+      "id": "tl_floating_chat",
+      "name": "TL Floating Chat",
+      "description": "Floating native chat inside Telegram / Плавающий нативный чат внутри Telegram",
+      "version": "1.0.0",
+      "author": "@Toolgool",
+      "min_version": "",
+      "max_version": "",
+      "deprecated": false,
+      "categories": [
+        "chats",
+        "tools"
+      ],
+      "icon": "TLplugins/8",
+      "metadata": {
+        "__app_version__": ">=13.1.1",
+        "__sdk_version__": ">=1.4.4.3"
+      },
+      "path": "plugin/tl_floating_chat.plugin",
+      "filename": "tl_floating_chat.plugin",
+      "commit": "d0af6cbbb25d1b0325e02e28fb84aaf3a2d73a1f",
+      "date": "2026-12-01T18:55:34+06:00",
+      "message": "Add files via upload",
+      "size": 19299,
+      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/d0af6cbbb25d1b0325e02e28fb84aaf3a2d73a1f/plugin/tl_floating_chat.plugin",
+      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/d0af6cbbb25d1b0325e02e28fb84aaf3a2d73a1f/plugin/tl_floating_chat.plugin",
+      "current": true,
+      "added_date": "2026-12-01T18:55:34+06:00",
+      "history": [],
+      "version_count": 1
+    },
+    {
       "id": "TL_Project_Official_Custom",
       "name": "TL Project: Custom Badges",
       "description": "Эксклюзивный плагин для отображения уникальных анимированных значков администрации и VIP-пользователей проекта TL.",
@@ -259,6 +290,37 @@
       "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/41522c3abe95c1ebfe8508358a42dc1534c57962/plugin/TLproject.plugin",
       "current": true,
       "added_date": "2026-12-01T10:50:52+06:00",
+      "history": [],
+      "version_count": 1
+    },
+    {
+      "id": "tl_quick_reply",
+      "name": "TL Quick Reply",
+      "description": "Radial quick replies / Радиальное меню быстрых ответов",
+      "version": "1.0.0",
+      "author": "@Toolgool",
+      "min_version": "",
+      "max_version": "",
+      "deprecated": false,
+      "categories": [
+        "chats",
+        "tools"
+      ],
+      "icon": "TLplugins/9",
+      "metadata": {
+        "__app_version__": ">=13.1.1",
+        "__sdk_version__": ">=1.4.4.3"
+      },
+      "path": "plugin/tl_quick_reply.plugin",
+      "filename": "tl_quick_reply.plugin",
+      "commit": "d0af6cbbb25d1b0325e02e28fb84aaf3a2d73a1f",
+      "date": "2026-12-01T18:55:34+06:00",
+      "message": "Add files via upload",
+      "size": 16657,
+      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/d0af6cbbb25d1b0325e02e28fb84aaf3a2d73a1f/plugin/tl_quick_reply.plugin",
+      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/d0af6cbbb25d1b0325e02e28fb84aaf3a2d73a1f/plugin/tl_quick_reply.plugin",
+      "current": true,
+      "added_date": "2026-12-01T18:55:34+06:00",
       "history": [],
       "version_count": 1
     },
