@@ -18,7 +18,7 @@ def parse(src):
  out={}
  for node in tree.body:
   targets=node.targets if isinstance(node,ast.Assign) else [node.target] if isinstance(node,ast.AnnAssign) else []
-  if node.value is None: continue
+  if not targets or node.value is None: continue
   for t in targets:
    if isinstance(t,ast.Name) and t.id.startswith('__') and t.id.endswith('__'):
     try: v=ast.literal_eval(node.value)
