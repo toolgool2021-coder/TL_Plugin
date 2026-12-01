@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='tl-plugins-shell-v4.1';
+const CACHE='tl-plugins-shell-v4.2';
 const SHELL=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./assets/mark.svg','./assets/favicon.svg','./404.html','./data/catalog.json'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('tl-plugins-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
