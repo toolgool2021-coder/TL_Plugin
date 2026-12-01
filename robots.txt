@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://toolgool2021-coder.github.io/TL_Plugin/sitemap.xml
