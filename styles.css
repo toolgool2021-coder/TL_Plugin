@@ -88,7 +88,7 @@ kbd{font:9px ui-monospace,monospace;color:#777873;padding:3px 6px;border:1px sol
 .plugin-symbol{width:40px;height:40px;flex:0 0 40px;border:1px solid #373737;background:#1d1d1d;border-radius:10px;display:grid;place-items:center;color:#e8e8e4;overflow:hidden}
 .plugin-symbol svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
 .plugin-symbol img{width:100%;height:100%;object-fit:cover}
-.version-pill{font:9px ui-monospace,SFMono-Regular,monospace;color:#c8c8c3;border:1px solid #333;background:#1b1b1b;padding:4px 6px;border-radius:5px;white-space:nowrap}
+.plugin-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.status-badge{display:inline-flex;align-items:center;min-height:17px;padding:2px 6px;border:1px solid;border-radius:4px;font:700 8px/1 ui-monospace,SFMono-Regular,monospace;letter-spacing:.04em;white-space:nowrap}.status-new{color:#e7a39d;border-color:#633e3b;background:#281b1a}.status-deprecated{color:#d6bd86;border-color:#5e5135;background:#211e17}.detail-title-row .plugin-badges{margin:0}.version-pill{font:9px ui-monospace,SFMono-Regular,monospace;color:#c8c8c3;border:1px solid #333;background:#1b1b1b;padding:4px 6px;border-radius:5px;white-space:nowrap}
 .favorite{width:31px;height:31px;display:grid;place-items:center;border:0;background:transparent;color:#73736e;border-radius:8px;margin:-5px -6px 0 0;transition:color .14s,background .14s}
 .favorite:hover{background:#262626;color:#f1f1ed}
 .favorite svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}
