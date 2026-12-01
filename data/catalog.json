@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T09:47:30.091925+00:00",
-  "commit": "2af6fce55132c3667791a2234bbf802643a29e33",
+  "generated_at": "2026-12-01T11:47:44.549535+00:00",
+  "commit": "494d27659a7f8b1b44ace67c7df06d1c69115861",
   "repository": "https://github.com/toolgool2021-coder/TL_Plugin",
   "plugins": [
     {
@@ -259,6 +259,37 @@
       "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/41522c3abe95c1ebfe8508358a42dc1534c57962/plugin/TLproject.plugin",
       "current": true,
       "added_date": "2026-12-01T10:50:52+06:00",
+      "history": [],
+      "version_count": 1
+    },
+    {
+      "id": "tl_split_screen",
+      "name": "TL Split Screen",
+      "description": "Two native chats on one screen. Adjustable split and independent navigation. / Два нативных чата на одном экране с регулируемым разделителем.",
+      "version": "1.0.0",
+      "author": "@Toolgool",
+      "min_version": "",
+      "max_version": "",
+      "deprecated": false,
+      "categories": [
+        "chats",
+        "tools"
+      ],
+      "icon": "TLplugins/7",
+      "metadata": {
+        "__app_version__": ">=13.1.1",
+        "__sdk_version__": ">=1.4.4.3"
+      },
+      "path": "plugin/tl_split_screen.plugin",
+      "filename": "tl_split_screen.plugin",
+      "commit": "494d27659a7f8b1b44ace67c7df06d1c69115861",
+      "date": "2026-12-01T17:47:35+06:00",
+      "message": "Add files via upload",
+      "size": 21682,
+      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/494d27659a7f8b1b44ace67c7df06d1c69115861/plugin/tl_split_screen.plugin",
+      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/494d27659a7f8b1b44ace67c7df06d1c69115861/plugin/tl_split_screen.plugin",
+      "current": true,
+      "added_date": "2026-12-01T17:47:35+06:00",
       "history": [],
       "version_count": 1
     },
