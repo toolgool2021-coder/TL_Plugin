@@ -1,0 +1,408 @@
+import traceback
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from android_utils import run_on_ui_thread
+from client_utils import get_messages_controller, send_request, send_text, get_last_fragment
+from ui.alert import AlertDialogBuilder
+from ui.bulletin import BulletinHelper
+from java import dynamic_proxy
+from android.view import View, MotionEvent
+from android.text import TextWatcher
+from android.app import Dialog
+from android.os import Bundle
+from java import jclass
+from android.content import DialogInterface
+from android.graphics.drawable import GradientDrawable
+from android.view import Gravity, WindowManager
+from android.widget import SeekBar, LinearLayout, TextView, EditText, Button, ScrollView, FrameLayout
+from org.telegram.tgnet import TLRPC
+from org.telegram.ui.ActionBar import Theme
+
+__id__ = 'tl_floating_chat'
+__name__ = 'TL Floating Chat'
+__description__ = 'Floating native chat inside Telegram / Плавающий нативный чат внутри Telegram'
+__author__ = '@Toolgool'
+__version__ = '1.0.0'
+__icon__ = "TLplugins/8"
+__app_version__ = '>=13.1.1'
+__sdk_version__ = '>=1.4.4.3'
+__category__ = ['chats', 'tools']
+_BUILD = 5
+
+class Click(dynamic_proxy(View.OnClickListener)):
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+    def onClick(self, view):
+        self.fn()
+
+class Dismiss(dynamic_proxy(DialogInterface.OnDismissListener)):
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+    def onDismiss(self, dialog):
+        self.fn()
+
+class SearchWatcher(dynamic_proxy(TextWatcher)):
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+    def beforeTextChanged(self, s, start, count, after):
+        pass
+    def onTextChanged(self, s, start, before, count):
+        self.fn(str(s))
+    def afterTextChanged(self, s):
+        pass
+
+class TLFloatingChat(BasePlugin):
+    def on_plugin_load(self):
+        self.layout = self.panel = self.host = None
+        self.origin = None
+        self.add_menu_item(MenuItemData(menu_type=MenuItemType.CHAT_ACTION_MENU, text='TL Floating Chat', on_click=self.choose, icon='msg_info'))
+
+    def on_plugin_unload(self):
+        run_on_ui_thread(self.close)
+
+    def choose(self, ctx):
+        run_on_ui_thread(lambda: self.open(ctx))
+
+    def close(self):
+        layout, panel, host = self.layout, self.panel, self.host
+        origin, self.origin = self.origin, None
+        self.layout = self.panel = self.host = None
+        if panel is not None and host is not None:
+            try:
+                host.removeView(panel)
+            except Exception as e:
+                self.log(str(e))
+        if layout is not None:
+            try:
+                layout.removeAllFragments()
+            except Exception as e:
+                self.log(str(e))
+        if origin is not None:
+            try:
+                parent = origin.getParentLayout()
+                if parent is not None:
+                    parent.showLastFragment()
+                    parent.getView().invalidate()
+            except Exception as e:
+                self.log(str(e))
+        if host is not None:
+            host.requestLayout()
+            host.invalidate()
+
+    def open(self, ctx):
+        self.close()
+        try:
+            fragment = ctx.get('fragment') or get_last_fragment()
+            activity = fragment.getParentActivity()
+            self.origin = fragment
+            peer = int(ctx.get('dialog_id') or fragment.getDialogId())
+            account = int(fragment.getCurrentAccount())
+            if not peer or (peer & 0xffffffff) == 0:
+                raise ValueError('Unsupported chat')
+            if int(jclass('org.telegram.messenger.UserConfig').selectedAccount) != account:
+                raise ValueError('Account changed')
+            host = activity.findViewById(16908290)
+            density = activity.getResources().getDisplayMetrics().density
+            dp = lambda x: int(x*density+.5)
+            width = host.getWidth()
+            height = host.getHeight()
+            if width <= 0 or height <= 0:
+                raise ValueError('Host not measured')
+            panel = LinearLayout(activity)
+            panel.setOrientation(1)
+            panel.setBackground(self.rounded(Theme.getColor(Theme.key_windowBackgroundWhite),dp(14)))
+            panel.setClipToOutline(True)
+            panel.setElevation(float(dp(12)))
+            bar = LinearLayout(activity)
+            bar.setGravity(Gravity.CENTER_VERTICAL)
+            panel.addView(bar,LinearLayout.LayoutParams(-1,dp(44)))
+            bubble = TextView(activity)
+            bubble.setText('●')
+            bubble.setTextSize(25)
+            bubble.setGravity(Gravity.CENTER)
+            bubble.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
+            bubble.setContentDescription(self.tr('Развернуть чат','Expand chat'))
+            bubble.setVisibility(View.GONE)
+            panel.addView(bubble, LinearLayout.LayoutParams(-1,-1))
+            body = FrameLayout(activity)
+            panel.addView(body,LinearLayout.LayoutParams(-1,0,1.))
+            def label(text, fn=None, weight=0.):
+                v=TextView(activity)
+                v.setText(text)
+                v.setTextSize(17)
+                v.setGravity(Gravity.CENTER)
+                v.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+                bar.addView(v,LinearLayout.LayoutParams(0 if weight else dp(42),-1,weight))
+                if fn: v.setOnClickListener(Click(fn))
+                return v
+            grip=label('TL Floating Chat',weight=1.)
+            grip.setTextSize(14)
+            expanded=[True]
+            size=[min(width-dp(16),dp(380)),min(int(height*.68),dp(540))]
+            resize_bar = LinearLayout(activity)
+            resize_bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL)
+            panel.addView(resize_bar, LinearLayout.LayoutParams(-1, dp(38)))
+            handle = TextView(activity)
+            handle.setText('↘')
+            handle.setTextSize(19)
+            handle.setGravity(Gravity.CENTER)
+            handle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
+            handle.setContentDescription(self.tr('Изменить размер окна','Resize window'))
+            resize_bar.addView(handle, LinearLayout.LayoutParams(dp(64), -1))
+            handle.setOnTouchListener(ResizePanel(panel, host, size, dp, self.log))
+            def clamp():
+                panel.setX(float(max(0,min(panel.getX(),host.getWidth()-panel.getWidth()))))
+                panel.setY(float(max(0,min(panel.getY(),host.getHeight()-panel.getHeight()))))
+            def apply_size(w,h):
+                if not expanded[0] or panel.getParent() is None:
+                    return
+                w=min(int(w),host.getWidth())
+                h=min(int(h),host.getHeight())
+                if w<=0 or h<=0: return
+                size[:]=[w,h]
+                panel.setLayoutParams(FrameLayout.LayoutParams(w,h))
+                panel.post(ClampRunnable(clamp))
+            def presets():
+                builder=AlertDialogBuilder(activity)
+                builder.set_title(self.tr('Размер окна','Window size'))
+                root=LinearLayout(activity)
+                root.setOrientation(1)
+                root.setPadding(dp(20),dp(8),dp(20),dp(12))
+                sliders=[]
+                for ru,en,axis,minimum in [('Ширина','Width',0,240),('Высота','Height',1,220)]:
+                    maximum=int(host.getWidth() if axis==0 else host.getHeight())
+                    low=min(dp(minimum),maximum)
+                    title=TextView(activity)
+                    title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+                    title.setTextSize(15)
+                    root.addView(title)
+                    slider=SeekBar(activity)
+                    slider.setMax(max(1,maximum-low))
+                    slider.setProgress(max(0,min(maximum-low,size[axis]-low)))
+                    root.addView(slider,LinearLayout.LayoutParams(-1,dp(48)))
+                    name=self.tr(ru,en)
+                    def update(progress,title=title,name=name,low=low,maximum=maximum):
+                        title.setText(name+' · '+str(round(100*(low+progress)/max(1,maximum)))+'%')
+                    update(slider.getProgress())
+                    slider.setOnSeekBarChangeListener(SliderListener(update))
+                    sliders.append((slider,low))
+                def commit(b,w):
+                    apply_size(*[low+slider.getProgress() for slider,low in sliders])
+                    b.dismiss()
+                builder.set_view(root)
+                builder.set_positive_button(self.tr('Применить','Apply'),commit)
+                builder.set_negative_button(self.tr('Отмена','Cancel'),lambda b,w:b.dismiss())
+                builder.show()
+            def toggle():
+                expanded[0]=not expanded[0]
+                for child in (bar,body,resize_bar):
+                    child.setVisibility(View.VISIBLE if expanded[0] else View.GONE)
+                bubble.setVisibility(View.GONE if expanded[0] else View.VISIBLE)
+                w=min(size[0],host.getWidth()) if expanded[0] else dp(56)
+                h=min(size[1],host.getHeight()) if expanded[0] else dp(56)
+                panel.setBackground(self.rounded(Theme.getColor(Theme.key_windowBackgroundWhite),dp(14 if expanded[0] else 28)))
+                panel.setLayoutParams(FrameLayout.LayoutParams(w,h))
+                panel.post(ClampRunnable(clamp))
+            bubble.setOnTouchListener(MovePanel(panel,host,toggle,dp(8)))
+            label('−',toggle).setContentDescription(self.tr('Свернуть / развернуть','Collapse / expand'))
+            preset=TextView(activity)
+            preset.setText(self.tr('Размер окна','Window size'))
+            preset.setTextSize(13)
+            preset.setGravity(Gravity.CENTER)
+            preset.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
+            resize_bar.addView(preset,0,LinearLayout.LayoutParams(0,-1,1.))
+            preset.setOnClickListener(Click(presets))
+            label('ⓘ',lambda:self.about(activity)).setContentDescription(self.tr('О плагине','About'))
+            label('×',self.close).setContentDescription(self.tr('Закрыть','Close'))
+            args=Bundle()
+            args.putLong('user_id' if peer>0 else 'chat_id',abs(peer))
+            layout=jclass('org.telegram.ui.ActionBar.INavigationLayout').newLayout(activity,False)
+            self.layout=layout
+            layout.setFragmentStack(jclass('java.util.ArrayList')())
+            layout.setRemoveActionBarExtraHeight(True)
+            chat=jclass('org.telegram.ui.ChatActivity')(args)
+            if int(chat.getCurrentAccount()) != account:
+                raise ValueError('Account mismatch')
+            body.addView(layout.getView(),FrameLayout.LayoutParams(-1,-1))
+            if layout.presentFragment(chat,False,True,False,False) is False or layout.getFragmentStack().size()==0:
+                raise RuntimeError('Native navigation rejected chat')
+            self.host,self.panel=host,panel
+            host.addView(panel,FrameLayout.LayoutParams(size[0],size[1]))
+            panel.setX(float((width-size[0])/2))
+            panel.setY(float(dp(12)))
+            grip.setOnTouchListener(MovePanel(panel,host))
+        except Exception:
+            report=traceback.format_exc()
+            self.close()
+            self.log(report)
+            BulletinHelper.show_error(report.splitlines()[-1])
+
+    def rounded(self, color, radius):
+        shape = GradientDrawable()
+        shape.setColor(color)
+        shape.setCornerRadius(float(radius))
+        return shape
+
+    def about(self, activity):
+        builder = AlertDialogBuilder(activity)
+        builder.set_title('TL Floating Chat · ' + __version__)
+        root = LinearLayout(activity)
+        root.setOrientation(1)
+        dp = lambda n: int(n * activity.getResources().getDisplayMetrics().density + .5)
+        root.setPadding(dp(20), dp(8), dp(20), dp(12))
+        def item(text, url=None):
+            v = TextView(activity)
+            v.setText(text)
+            v.setTextSize(15)
+            v.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText if url else Theme.key_dialogTextBlack))
+            v.setPadding(0, dp(12), 0, dp(12))
+            root.addView(v)
+            if url:
+                def visit():
+                    try:
+                        intent = jclass('android.content.Intent')('android.intent.action.VIEW', jclass('android.net.Uri').parse(url))
+                        activity.startActivity(intent)
+                    except Exception as e:
+                        BulletinHelper.show_error(str(e))
+                v.setOnClickListener(Click(visit))
+        item(self.tr('Плавающий нативный чат. Перетаскивайте верхнюю панель. Для изменения размера потяните за нижний правый угол.','Floating native chat. Drag the top bar. Drag the bottom-right corner to resize.'))
+        item('Developer · @Toolgool', 'https://t.me/Toolgool')
+        item('Toolgool.site', 'https://toolgool.site/')
+        item('TL Plugins · plugin.toolgool.site', 'https://plugin.toolgool.site/')
+        item('@TLplugins', 'https://t.me/TLplugins')
+        builder.set_view(root)
+        builder.set_positive_button(self.tr('Закрыть','Close'), lambda b,w: b.dismiss())
+        builder.show()
+
+    def tr(self, ru, en):
+        try:
+            from java import jclass
+            return ru if str(jclass('java.util.Locale').getDefault().getLanguage()) == 'ru' else en
+        except Exception:
+            return en
+
+
+class ClampRunnable(dynamic_proxy(jclass('java.lang.Runnable'))):
+    def __init__(self,fn):
+        super().__init__()
+        self.fn=fn
+    def run(self):
+        self.fn()
+
+class MovePanel(dynamic_proxy(View.OnTouchListener)):
+    def __init__(self,panel,host,tap=None,slop=8):
+        super().__init__()
+        self.panel,self.host=panel,host
+        self.tap,self.slop=tap,slop
+        self.moved=False
+    def onTouch(self,view,event):
+        action=event.getActionMasked()
+        if action==MotionEvent.ACTION_DOWN:
+            self.x,self.y=event.getRawX(),event.getRawY()
+            self.moved=False
+            self.px,self.py=self.panel.getX(),self.panel.getY()
+            return True
+        if action==MotionEvent.ACTION_MOVE:
+            if abs(event.getRawX()-self.x)+abs(event.getRawY()-self.y)>self.slop: self.moved=True
+            if self.tap and not self.moved: return True
+            self.panel.setX(float(max(0,min(self.px+event.getRawX()-self.x,self.host.getWidth()-self.panel.getWidth()))))
+            self.panel.setY(float(max(0,min(self.py+event.getRawY()-self.y,self.host.getHeight()-self.panel.getHeight()))))
+            return True
+        if action==MotionEvent.ACTION_UP and self.tap and not self.moved:
+            self.tap()
+        return action in (MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL)
+
+
+class ResizePanel(dynamic_proxy(View.OnTouchListener)):
+    def __init__(self, panel, host, size, dp, logger):
+        super().__init__()
+        self.panel, self.host, self.size, self.dp = panel, host, size, dp
+        self.logger = logger
+        self.active = False
+        self.preview = None
+
+    def cleanup(self, view):
+        self.active = False
+        if self.preview is not None:
+            self.host.removeView(self.preview)
+            self.preview = None
+        parent = view.getParent()
+        if parent is not None:
+            parent.requestDisallowInterceptTouchEvent(False)
+
+    def onTouch(self, view, event):
+        try:
+            action = event.getActionMasked()
+            if action == MotionEvent.ACTION_DOWN:
+                self.cleanup(view)
+                self.x, self.y = event.getRawX(), event.getRawY()
+                self.w, self.h = self.panel.getWidth(), self.panel.getHeight()
+                self.target = (self.w, self.h)
+                preview = View(view.getContext())
+                shape = GradientDrawable()
+                shape.setColor(0x00000000)
+                shape.setStroke(self.dp(2), Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
+                shape.setCornerRadius(float(self.dp(14)))
+                preview.setBackground(shape)
+                preview.setElevation(float(self.dp(24)))
+                preview.setClickable(False)
+                self.preview = preview
+                self.host.addView(preview, FrameLayout.LayoutParams(self.w, self.h))
+                preview.setX(float(self.panel.getX()))
+                preview.setY(float(self.panel.getY()))
+                self.active = True
+                view.getParent().requestDisallowInterceptTouchEvent(True)
+                return True
+            if not self.active:
+                return False
+            if action in (MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP):
+                max_w = int(self.host.getWidth())
+                max_h = int(self.host.getHeight())
+                if max_w < self.dp(240) or max_h < self.dp(220):
+                    self.cleanup(view)
+                    return True
+                w = max(self.dp(240), min(max_w, int(self.w + event.getRawX() - self.x)))
+                h = max(self.dp(220), min(max_h, int(self.h + event.getRawY() - self.y)))
+                self.target = (w, h)
+                if action == MotionEvent.ACTION_MOVE:
+                    params = self.preview.getLayoutParams()
+                    params.width = w
+                    params.height = h
+                    self.preview.setLayoutParams(params)
+                    self.preview.setX(float(max(0,min(self.panel.getX(),max_w-w))))
+                    self.preview.setY(float(max(0,min(self.panel.getY(),max_h-h))))
+                else:
+                    self.cleanup(view)
+                    if self.panel.getParent() is not None:
+                        params = self.panel.getLayoutParams()
+                        params.width = w
+                        params.height = h
+                        self.panel.setLayoutParams(params)
+                        self.size[:] = [w, h]
+                        self.panel.setX(float(max(0,min(self.panel.getX(),max_w-w))))
+                        self.panel.setY(float(max(0,min(self.panel.getY(),max_h-h))))
+                return True
+            if action == MotionEvent.ACTION_CANCEL:
+                self.cleanup(view)
+            return True
+        except Exception:
+            self.logger(traceback.format_exc())
+            try:
+                self.cleanup(view)
+            except Exception:
+                self.logger(traceback.format_exc())
+            return True
+
+
+class SliderListener(dynamic_proxy(SeekBar.OnSeekBarChangeListener)):
+    def __init__(self,fn):
+        super().__init__()
+        self.fn=fn
+    def onProgressChanged(self,bar,progress,fromUser):
+        self.fn(progress)
+    def onStartTrackingTouch(self,bar):
+        pass
+    def onStopTrackingTouch(self,bar):
+        pass
