@@ -1,0 +1,69 @@
+import threading
+from base_plugin import BasePlugin, MethodHook
+from android_utils import log
+from hook_utils import find_class
+
+__id__ = "TL_Project_Official_Custom"
+__name__ = "TL Project: Custom Badges"
+__description__ = "Эксклюзивный плагин для отображения уникальных анимированных значков администрации и VIP-пользователей проекта TL."
+__author__ = "TL Project"
+__version__ = "1.0.1"
+
+class BadgeHook(MethodHook):
+    def __init__(self, plugin):
+        self.plugin = plugin
+
+    def after_hooked_method(self, param):
+        try:
+            obj = param.args[0]
+            if not obj: return
+            
+            # Получаем ID пользователя
+            uid = int(getattr(obj, "id", 0))
+            
+            # Проверяем наличие пользователя в нашей базе
+            if uid != 0 and uid in self.plugin.badges_map:
+                emoji_id = self.plugin.badges_map[uid]
+                if self.plugin.BadgeDTO:
+                    # Устанавливаем анимированный значок
+                    badge = self.plugin.BadgeDTO(emoji_id, "TL Project Verified")
+                    param.setResult(badge)
+        except:
+            pass
+
+class TLPlugin(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        
+        # БАЗА ДАННЫХ: ID ПОЛЬЗОВАТЕЛЯ -> ПОЛНЫЙ ID ЭМОДЗИ
+        self.badges_map = {
+            5663190082: 5461083962342407759,
+            6577156564: 5429446558930182229,
+            8332615425: 5327921799864801728
+        }
+        self.BadgeDTO = None
+
+    def on_plugin_load(self):
+        try:
+            self.BadgeDTO = find_class("com.exteragram.messenger.api.dto.BadgeDTO")
+            controller = find_class("com.exteragram.messenger.badges.BadgesController")
+            
+            if controller:
+                tl_proto = find_class("org.telegram.tgnet.TLObject")
+                for method in controller.getClass().getDeclaredMethods():
+                    if method.getName() == "getBadge":
+                        method.setAccessible(True)
+                        self.hook_method(method, BadgeHook(self))
+            
+            log(f"[{__name__}] Плагин загружен. Пользователей: {len(self.badges_map)}")
+        except Exception as e:
+            log(f"[{__name__}] Ошибка: {e}")
+
+    def create_settings(self):
+        from ui.settings import Header, Text
+        return [
+            Header(text="TL Project: Custom Badges"),
+            Text(text=f"Версия: {__version__}"),
+            Text(text=f"Активных значков: {len(self.badges_map)}")
+        ]
+        

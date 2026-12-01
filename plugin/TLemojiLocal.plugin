@@ -1,0 +1,126 @@
+import json
+from base_plugin import BasePlugin, MethodHook
+from android_utils import log, run_on_ui_thread
+from hook_utils import find_class
+from ui.settings import Header, Text, Input, Divider
+from ui.bulletin import BulletinHelper
+
+__name__ = "TL Emoji Localhost"
+__description__ = "Локальная версия плагина с системой обновлений."
+__icon__ = "TLplugins/0"
+__version__ = "1.0.0"
+__id__ = "TL_Emoji_Local_host"
+__author__ = "@Toolgool"
+__min_version__ = "11.12.0"
+
+class _0xH(MethodHook):
+    def __init__(self, _0x8):
+        self._0x8 = _0x8
+    def after_hooked_method(self, _0xP):
+        try:
+            _0xTLO = _0xP.args[0]
+            _0xU = int(getattr(_0xTLO, "id", 0))
+            if _0xU in self._0x8._0xLM:
+                _0xV = self._0x8._0xLM[_0xU]
+                _0xP.setResult(self._0x8._0xD(int(_0xV), "@Toolgool"))
+                return
+            if _0xU in self._0x8._0xAM:
+                _0xV = self._0x8._0xAM[_0xU]
+                _0xP.setResult(self._0x8._0xD(int(_0xV[0]), str(_0xV[1])))
+        except: pass
+
+class TLPlugin(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        self._0xAM = {
+            3643682687: [5118861066981344121, "Official Channel"],
+            5663190082: [5461083962342407759, "Creator"],
+            6577156564: [5429446558930182229, "Administrator"],
+            8332615425: [5327921799864801728, "Administrator"]
+        }
+        self._0xLM = {}
+        self._0xD = None
+
+    def on_plugin_load(self):
+        try:
+            self._0xD = find_class("com.exteragram.messenger.api.dto.BadgeDTO")
+            _0xC = find_class("com.exteragram.messenger.badges.BadgesController")
+            if _0xC:
+                _0xMT = _0xC.getClass().getDeclaredMethod("getBadge", find_class("org.telegram.tgnet.TLObject"))
+                _0xMT.setAccessible(True)
+                self.hook_method(_0xMT, _0xH(self))
+            self._0xRL()
+        except: pass
+
+    def _0xRL(self):
+        _raw = self.get_setting("multi_badges", "{}")
+        try:
+            _d = json.loads(_raw)
+            self._0xLM = {int(k): int(v) for k, v in _d.items()}
+        except: self._0xLM = {}
+
+    def _0xAdd(self):
+        u = str(self.get_setting("t_u", "")).strip()
+        e = str(self.get_setting("t_e", "")).strip()
+        if not u.isdigit() or not e.isdigit():
+            run_on_ui_thread(lambda: BulletinHelper.show_error("Введите только цифры"))
+            return
+        
+        if len(self._0xLM) >= 4 and int(u) not in self._0xLM:
+            run_on_ui_thread(lambda: BulletinHelper.show_error("Лимит: максимум 4 значка"))
+            return
+            
+        self._0xLM[int(u)] = int(e)
+        self._0xSave()
+        run_on_ui_thread(lambda: BulletinHelper.show_success(f"ID {u} добавлен"))
+
+    def _0xDel(self, uid):
+        if uid in self._0xLM:
+            del self._0xLM[uid]
+            self._0xSave()
+            run_on_ui_thread(lambda: BulletinHelper.show_success("Удалено"))
+
+    def _0xSave(self):
+        self.set_setting("multi_badges", json.dumps(self._0xLM))
+        run_on_ui_thread(self._0xUI)
+
+    def _0xUI(self):
+        try:
+            from client_utils import get_last_fragment
+            _f = get_last_fragment()
+            if _f and hasattr(_f, "rebuildAllItems"):
+                _f.rebuildAllItems()
+        except: pass
+
+    def create_settings(self):
+        _s = [
+            Header(text="TL Emoji Global"),
+            Text(text="Автор: @Toolgool\nОбновлено: 1.01.25"),
+            Divider(),
+            Header(text="Добавить свой значок (Лимит 4)"),
+            Input(key="t_u", text="ID пользователя", icon="msg_info", on_change=lambda v: self.set_setting("t_u", v)),
+            Input(key="t_e", text="ID эмодзи", icon="attach_send_solar", on_change=lambda v: self.set_setting("t_e", v)),
+            Text(text="Сохранить локально", icon="msg_addbot", on_click=lambda *a: self._0xAdd()),
+            Divider()
+        ]
+        
+        if self._0xLM:
+            _s.append(Header(text=f"Ваш список ({len(self._0xLM)} из 4)"))
+            for u in list(self._0xLM.keys()):
+                _s.append(Text(
+                    text=f"ID: {u} (Удалить)", 
+                    icon="msg_filled_blocked_solar", 
+                    red=True,
+                    on_click=lambda view, x=u: self._0xDel(x)
+                ))
+            _s.append(Divider())
+
+        _s.append(Header(text="База данных"))
+        _s.append(Text(
+            text="Обновить базу данных значков", 
+            icon="msg_retry", 
+            on_click=lambda *a: (self._0xRL(), self._0xUI(), BulletinHelper.show_success("База обновлена"))
+        ))
+        
+        return _s
+        

@@ -1,0 +1,77 @@
+import threading, urllib.request, time, ssl
+from base_plugin import BasePlugin, MethodHook
+from android_utils import log, run_on_ui_thread
+from hook_utils import find_class
+from ui.settings import Header, Text
+from ui.bulletin import BulletinHelper
+
+__name__ = "TL emoji Global"
+__description__ = "Глобальная система анимированных статусов и значков верификации проекта TL."
+__icon__ = "TLplugins/0"
+__version__ = "1.1.3"
+__id__ = "TL_Emoji_Global_Veriv"
+__author__ = "@Toolgool"
+__min_version__ = "11.12.0"
+
+_0x55a = "https://gist.githubusercontent.com/"
+_0x11b = "toolgool2021-coder/5e4585f11def5e3159ecc79859ee3065/raw/Badget.txt"
+
+class _0x992(MethodHook):
+    def __init__(self, _0x881):
+        self._0x881 = _0x881
+    def after_hooked_method(self, _0x772):
+        try:
+            _0x664 = int(getattr(_0x772.args[0], "id", 0))
+            if _0x664 in self._0x881._0x442:
+                _0x331 = self._0x881._0x442[_0x664]
+                _0x772.setResult(self._0x881._0x229(int(_0x331[0]), str(_0x331[1])))
+        except: pass
+
+class TLPlugin(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        self._0x442 = {5663190082: [5461083962342407759, "TL CREATOR"]}
+        self._0x229 = None
+
+    def on_plugin_load(self):
+        try:
+            self._0x229 = find_class("com.exteragram.messenger.api.dto.BadgeDTO")
+            _0x11a = find_class("com.exteragram.messenger.badges.BadgesController")
+            if _0x11a:
+                _0x009 = find_class("org.telegram.tgnet.TLObject")
+                _0x887 = _0x11a.getClass().getDeclaredMethod("getBadge", _0x009)
+                _0x887.setAccessible(True)
+                self.hook_method(_0x887, _0x992(self))
+            self.refresh_base(silent=True)
+        except: pass
+
+    def refresh_base(self, silent=False):
+        def _0xdead():
+            try:
+                if __author__ != "@Toolgool":
+                    return
+                _0x99x = ssl._create_unverified_context()
+                _0x88r = urllib.request.Request(f"{_0x55a+_0x11b}?t={int(time.time())}", headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(_0x88r, timeout=15, context=_0x99x) as _0x77f:
+                    _0x66d = _0x77f.read().decode('utf-8')
+                _0x55n = {}
+                for _0x44l in _0x66d.splitlines():
+                    _0x33p = _0x44l.strip().split(":")
+                    if len(_0x33p) >= 2:
+                        try:
+                            _0x22u = int(_0x33p[0]); _0x11e = int(_0x33p[1])
+                            _0x55n[_0x22u] = [_0x11e, _0x33p[2].strip() if len(_0x33p) > 2 else "Verified by TL Global"]
+                        except: continue
+                if _0x55n:
+                    self._0x442.update(_0x55n)
+                    if not silent: run_on_ui_thread(lambda: BulletinHelper.show_success("База TL обновлена"))
+            except:
+                if not silent: run_on_ui_thread(lambda: BulletinHelper.show_error("Ошибка сети"))
+        threading.Thread(target=_0xdead, daemon=True).start()
+
+    def create_settings(self):
+        return [
+            Header(text="TL emoji Global"),
+            Text(text="Обновить список значков", icon="msg_download", on_click=lambda *a: self.refresh_base())
+        ]
+        

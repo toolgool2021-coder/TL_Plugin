@@ -1,0 +1,289 @@
+from base_plugin import MethodHook, BasePlugin, MethodReplacement
+from android_utils import log, run_on_ui_thread
+from hook_utils import find_class
+
+from org.telegram.messenger import UserConfig
+from org.telegram.messenger import MessageObject
+from org.telegram.tgnet import TLRPC
+from java.lang import Boolean, Integer, Long
+from java import jarray
+from ui.settings import *
+from java.util import ArrayList, Arrays, AbstractMap
+from androidx.collection import LongSparseArray
+from ui.bulletin import BulletinHelper
+import threading
+import time
+
+__id__ = "emoji_premium_unlock"
+__name__ = "Premium Emoji Advanced"
+__description__ = "Плагин активирует расширенные функции Premium-эмодзи без наличия подписки"
+__author__ = "@Toolgool"
+__version__ = "1.1.0"
+__icon__ = "TLplugins/1"
+__min_version__ = "11.12.0"
+
+
+_EMOJI_CONFIG = {
+    "enabled": False,
+    "big_emoji_disabled": False
+}
+
+
+class PremiumAccessHandler(MethodReplacement):
+    
+    def __init__(self, controller):
+        self.controller = controller
+        self.access_level = 0
+
+    def replace_hooked_method(self, method_param):
+        try:
+            if _EMOJI_CONFIG.get("enabled", False):
+                return True
+        except:
+            pass
+        return False
+
+
+class EmojiEntityProcessor(MethodHook):
+    
+    def __init__(self, controller):
+        self.controller = controller
+        self.entity_map = {}
+        self.processor_cache = {}
+
+    def before_hooked_method(self, hook_param):
+        try:
+            if not _EMOJI_CONFIG.get("enabled", False):
+                return
+            
+            message_obj = hook_param.args[1]
+            if not hasattr(message_obj, 'entities') or message_obj.entities is None:
+                return
+            
+            entity_list = []
+            entities_array = message_obj.entities.toArray()
+            
+            for entity in entities_array:
+                processed_entity = self._process_single_entity(entity)
+                if processed_entity:
+                    entity_list.append(processed_entity)
+                else:
+                    entity_list.append(entity)
+            
+            message_obj.entities = ArrayList(Arrays.asList(jarray(TLRPC.MessageEntity)(entity_list)))
+            
+        except Exception as error:
+            log(f"EmojiEntityProcessor error: {error}")
+
+    def _process_single_entity(self, entity):
+        try:
+            if not isinstance(entity, TLRPC.TL_messageEntityTextUrl):
+                return None
+            
+            entity_url = str(entity.url)
+            if not entity_url.startswith("tg://ce/"):
+                return None
+            
+            try:
+                doc_id_str = entity_url.split("tg://ce/")[1]
+                doc_id = int(doc_id_str)
+            except (IndexError, ValueError):
+                return entity
+            
+            custom_emoji = TLRPC.TL_messageEntityCustomEmoji()
+            custom_emoji.document_id = doc_id
+            custom_emoji.offset = entity.offset
+            custom_emoji.length = entity.length
+            
+            self.processor_cache[doc_id] = time.time()
+            
+            if _EMOJI_CONFIG.get("big_emoji_disabled", False):
+                entity_list = [custom_emoji, entity]
+                return entity_list[0]
+            
+            return custom_emoji
+            
+        except Exception:
+            return None
+
+
+class MessageInterceptor(MethodHook):
+    
+    def __init__(self, controller):
+        self.controller = controller
+        self.message_queue = []
+
+    def before_hooked_method(self, intercept_param):
+        try:
+            if not _EMOJI_CONFIG.get("enabled", False):
+                return
+            
+            if len(intercept_param.args) < 2:
+                return
+            
+            message = intercept_param.args[1]
+            if not hasattr(message, 'entities'):
+                return
+            
+            self._transform_message_entities(message)
+            self.message_queue.append((time.time(), id(message)))
+            
+        except Exception as e:
+            log(f"MessageInterceptor error: {e}")
+
+    def _transform_message_entities(self, message):
+        try:
+            entities = message.entities.toArray()
+            transformed = []
+            
+            for entity in entities:
+                if isinstance(entity, TLRPC.TL_messageEntityCustomEmoji):
+                    transformed.append(entity)
+                elif isinstance(entity, TLRPC.TL_messageEntityTextUrl):
+                    if hasattr(entity, 'url') and entity.url.startswith("tg://ce/"):
+                        try:
+                            emoji_id = int(entity.url.replace("tg://ce/", ""))
+                            new_entity = TLRPC.TL_messageEntityCustomEmoji()
+                            new_entity.document_id = emoji_id
+                            new_entity.offset = entity.offset
+                            new_entity.length = entity.length
+                            transformed.append(new_entity)
+                        except:
+                            transformed.append(entity)
+                    else:
+                        transformed.append(entity)
+                else:
+                    transformed.append(entity)
+            
+            message.entities = ArrayList(Arrays.asList(jarray(TLRPC.MessageEntity)(transformed)))
+            
+        except Exception:
+            pass
+
+
+class TLPlugin(BasePlugin):
+
+    def __init__(self):
+        super().__init__()
+        self.premium_hook = None
+        self.entity_processor = None
+        self.message_interceptor = None
+        self.stats = {"processed": 0, "cached": 0}
+
+    def on_plugin_load(self):
+        try:
+            premium_check = UserConfig.getClass().getDeclaredMethod("isPremium")
+            self.premium_hook = self.hook_method(
+                premium_check,
+                PremiumAccessHandler(self),
+                priority=15
+            )
+            log(f"[{__name__}] Premium access handler loaded")
+
+            self.add_on_send_message_hook()
+            
+            try:
+                msg_constructor = MessageObject.getClass().getDeclaredConstructor(
+                    Integer.TYPE,
+                    TLRPC.Message,
+                    MessageObject,
+                    AbstractMap,
+                    AbstractMap,
+                    LongSparseArray,
+                    LongSparseArray,
+                    Boolean.TYPE,
+                    Boolean.TYPE,
+                    Long.TYPE,
+                    Boolean.TYPE,
+                    Boolean.TYPE,
+                    Boolean.TYPE,
+                    Integer.TYPE
+                )
+                
+                self.entity_processor = EmojiEntityProcessor(self)
+                self.hook_method(msg_constructor, self.entity_processor, priority=12)
+                log(f"[{__name__}] Entity processor initialized")
+                
+            except Exception as e:
+                log(f"[{__name__}] Entity processor setup failed: {e}")
+
+        except Exception as e:
+            log(f"[{__name__}] Plugin initialization error: {e}")
+
+    def on_send_message_hook(self, account_id, message_params):
+        try:
+            if not _EMOJI_CONFIG.get("enabled", False):
+                return
+            
+            if not hasattr(message_params, 'entities') or not message_params.entities:
+                return
+            
+            result_entities = []
+            
+            for entity in message_params.entities.toArray():
+                if isinstance(entity, TLRPC.TL_messageEntityCustomEmoji):
+                    url_entity = TLRPC.TL_messageEntityTextUrl()
+                    url_entity.offset = entity.offset
+                    url_entity.length = entity.length
+                    url_entity.url = f"tg://ce/{entity.document_id}"
+                    result_entities.append(url_entity)
+                    self.stats["processed"] += 1
+                else:
+                    result_entities.append(entity)
+            
+            message_params.entities = ArrayList(Arrays.asList(jarray(TLRPC.MessageEntity)(result_entities)))
+            
+            from hook_utils import HookResult, HookStrategy
+            return HookResult(strategy=HookStrategy.MODIFY)
+            
+        except Exception as e:
+            log(f"[{__name__}] Message send hook error: {e}")
+
+    def _show_stats(self, *args):
+        stats_table = f"""
+📊 Статистика:
+━━━━━━━━━━━━━━━━━━━━━━
+✓ Обработано эмодзи: {self.stats['processed']}
+💾 В кэше: {self.stats['cached']}
+━━━━━━━━━━━━━━━━━━━━━━
+        """.strip()
+        run_on_ui_thread(lambda: BulletinHelper.show_success(stats_table))
+
+    def _on_feature_toggle(self, key, value):
+        _EMOJI_CONFIG["enabled"] = value
+        _EMOJI_CONFIG["big_emoji_disabled"] = self.get_setting("no_big_emoji", False)
+        
+        status = "✅ АКТИВИРОВАНА" if value else "❌ ОТКЛЮЧЕНА"
+        msg = f"Функции премиум эмодзи: {status}"
+        run_on_ui_thread(lambda: BulletinHelper.show_success(msg))
+
+    def create_settings(self):
+        return [
+            Header(text="🎨 Premium Emoji Advanced"),
+            
+            Switch(
+                key="local_premium_emoji",
+                text="Включить функции премиум эмодзи",
+                subtext="Используйте премиум функции без подписки\n⚠️ Несовместимо с активной подпиской",
+                default=False,
+                on_change=self._on_feature_toggle
+            ),
+            
+            Switch(
+                key="no_big_emoji",
+                text="Режим компактного отображения",
+                subtext="Отключает увеличенное отображение анимированных эмодзи",
+                default=False
+            ),
+            
+            Text(
+                text="📈 Показать статистику",
+                icon="msg_stat",
+                on_click=self._show_stats
+            ),
+            
+            Text(
+                text="ℹ️ v1.1.0 • @Toolgool",
+                icon="msg_info"
+            )
+        ]

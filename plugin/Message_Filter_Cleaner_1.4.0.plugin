@@ -1,0 +1,236 @@
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from client_utils import get_last_fragment, send_request, RequestCallback, get_messages_controller
+from android_utils import run_on_ui_thread
+from ui.bulletin import BulletinHelper
+from ui.settings import Header, Input, Divider, Switch, Text
+from ui.alert import AlertDialogBuilder
+from org.telegram.tgnet import TLRPC
+from java.util import ArrayList
+from java import jint, jclass
+
+__id__ = 'message_filter_cleaner'
+__name__ = 'Message Filter Cleaner'
+__description__ = 'Поиск сообщений по тексту с предварительным просмотром и подтверждением удаления.\nFind messages by text, preview matches and confirm deletion.'
+__version__ = '1.4.0'
+__author__ = '@Toolgool'
+__icon__ = 'TLplugins/2'
+__min_version__ = '13.1.1'
+__category__ = ['chats']
+
+class MessageFilterCleanerPlugin(BasePlugin):
+    def on_plugin_load(self):
+        self.job = None
+        self.add_menu_item(MenuItemData(menu_type=MenuItemType.CHAT_ACTION_MENU, text='Удаление по фильтру', on_click=self.start, icon='msg_delete_solar'))
+
+    def on_plugin_unload(self):
+        if self.job:
+            self.stop(self.job, notify=False)
+
+    def create_settings(self):
+        return [Header(text='Поиск'), Input(key='filter_text', text='Текст или эмодзи', default='', subtext='Фрагмент сообщения'), Switch(key='case_sensitive', text='Учитывать регистр', default=False), Switch(key='exact', text='Полное совпадение', default=False), Divider(), Header(text='Безопасность'), Switch(key='own_only', text='Только мои сообщения', default=False), Text(text='Локальный поиск', subtext='До 2000 последних сообщений. Удаление только для себя с подтверждением.'), Divider(), Header(text='Разработчик'), Text(text='@Toolgool', on_click=lambda v: self.link('https://t.me/Toolgool')), Text(text='@TLplugins', on_click=lambda v: self.link('https://t.me/TLplugins')), Text(text='Toolgool.site', on_click=lambda v: self.link('https://toolgool.site'))]
+
+    def link(self, url):
+        f = get_last_fragment()
+        if f:
+            jclass('org.telegram.messenger.browser.Browser').openUrl(f.getParentActivity(), jclass('android.net.Uri').parse(url))
+
+    def dialog(self, f, title, message, action=None, label='Продолжить', cancel=None):
+        d = AlertDialogBuilder(f.getContext(), AlertDialogBuilder.ALERT_TYPE_MESSAGE)
+        d.set_title(title)
+        d.set_message(message)
+        if action:
+            d.set_positive_button(label, lambda b,w: action())
+        d.set_negative_button('Закрыть', lambda b,w: (cancel() if cancel else None, b.dismiss()))
+        d.show()
+
+    def start(self, context):
+        f = get_last_fragment()
+        if not f:
+            return
+        if self.job:
+            job = self.job
+            if job.get('deleting'):
+                BulletinHelper.show_info('Удаление выполняется.')
+            elif job.get('ready') and get_last_fragment() == job['fragment']:
+                self.confirm(job)
+            else:
+                self.dialog(f, 'Операция уже запущена', 'Можно отменить текущую операцию.', lambda: self.stop(job), 'Отменить')
+            return
+        did = context.get('dialog_id')
+        if not did:
+            self.dialog(f, 'Ошибка', 'Откройте нужный чат.')
+            return
+        ctx = f.getContext()
+        root = jclass('android.widget.LinearLayout')(ctx)
+        root.setOrientation(1)
+        density = ctx.getResources().getDisplayMetrics().density
+        pad = int(20 * density)
+        root.setPadding(pad, pad, pad, pad)
+        theme = jclass('org.telegram.ui.ActionBar.Theme')
+        colors = jclass('android.content.res.ColorStateList')
+        primary = theme.getColor(theme.key_dialogTextBlack)
+        secondary = theme.getColor(theme.key_dialogTextGray2)
+        accent = theme.getColor(theme.key_dialogButton)
+        field = jclass('android.widget.EditText')(ctx)
+        field.setTextColor(primary)
+        field.setHintTextColor(secondary)
+        field.setBackgroundTintList(colors.valueOf(accent))
+        field.setHint('Слово, фраза или эмодзи')
+        field.setSingleLine(True)
+        field.setText(str(self.get_setting('filter_text', '')))
+        root.addView(field)
+        controls = {}
+        for key, label in [('case_sensitive', 'Учитывать регистр'), ('exact', 'Полное совпадение'), ('own_only', 'Только мои сообщения')]:
+            control = jclass('android.widget.CheckBox')(ctx)
+            control.setText(label)
+            control.setTextColor(primary)
+            control.setButtonTintList(colors.valueOf(accent))
+            control.setChecked(bool(self.get_setting(key, False)))
+            root.addView(control)
+            controls[key] = control
+        def begin():
+            q = str(field.getText().toString()).strip()
+            if not q:
+                BulletinHelper.show_error('Введите текст поиска.')
+                return
+            if get_last_fragment() != f:
+                return
+            self.set_setting('filter_text', q, reload_settings=False)
+            for key, control in controls.items():
+                self.set_setting(key, bool(control.isChecked()), reload_settings=False)
+            self.search(f, did, q)
+        d = AlertDialogBuilder(ctx, AlertDialogBuilder.ALERT_TYPE_MESSAGE)
+        d.set_title('Удаление по фильтру')
+        d.set_view(root)
+        d.set_positive_button('Найти', lambda b,w: begin())
+        d.set_negative_button('Отмена', lambda b,w: b.dismiss())
+        d.show()
+
+    def stop(self, job, notify=True):
+        if self.job is not job:
+            return
+        self.job = None
+        token = job.pop('request', None)
+        if token is not None:
+            try:
+                job['connections'].cancelRequest(token, True)
+            except Exception as e:
+                if notify:
+                    BulletinHelper.show_error('Не удалось отменить сетевой запрос: ' + str(e))
+        if notify:
+            BulletinHelper.show_info('Операция остановлена.')
+
+    def search(self, f, did, q):
+        if self.job:
+            return
+        job = dict(fragment=f, did=did, query=q, case=self.get_setting('case_sensitive', False), exact=self.get_setting('exact', False), ids=[], previews=[], ready=False, offset=0, scanned=0, own=self.get_setting('own_only', False))
+        try:
+            account = int(f.getCurrentAccount())
+            job['controller'] = jclass('org.telegram.messenger.MessagesController').getInstance(account)
+            job['connections'] = jclass('org.telegram.tgnet.ConnectionsManager').getInstance(account)
+        except Exception as e:
+            BulletinHelper.show_error(str(e))
+            return
+        self.job = job
+        self.fetch(job)
+
+    def fetch(self, job):
+        if self.job is not job:
+            return
+        if get_last_fragment() != job['fragment']:
+            self.stop(job, notify=False)
+            BulletinHelper.show_info('Поиск остановлен: чат изменился.')
+            return
+        try:
+            req = TLRPC.TL_messages_getHistory()
+            req.peer = job['controller'].getInputPeer(job['did'])
+            req.offset_id = job['offset']
+            req.limit = 100
+            req.hash = 0
+            job['request'] = job['connections'].sendRequest(req, RequestCallback(lambda r,e: run_on_ui_thread(lambda: self.results(job,r,e))))
+        except Exception as e:
+            self.stop(job)
+            BulletinHelper.show_error(str(e))
+
+    def results(self, job, response, error):
+        if self.job is not job:
+            return
+        job.pop('request', None)
+        f = job['fragment']
+        try:
+            if error:
+                raise RuntimeError(str(error.text))
+            if get_last_fragment() != f:
+                self.stop(job, notify=False)
+                BulletinHelper.show_info('Поиск остановлен: чат изменился.')
+                return
+            q = job['query'] if job['case'] else job['query'].casefold()
+            batch = list(response.messages.toArray())
+            job['scanned'] += len(batch)
+            for m in batch:
+                if (job['own'] and not getattr(m,'out',False)) or not getattr(m,'message',None) or m.id <= 0:
+                    continue
+                original = str(m.message)
+                s = original if job['case'] else original.casefold()
+                if (s == q if job['exact'] else q in s) and m.id not in job['ids']:
+                    job['ids'].append(m.id)
+                    job['previews'].append(original.replace('\n',' ')[:100])
+            next_offset = min((m.id for m in batch if m.id > 0), default=0)
+            if len(batch) == 100 and job['scanned'] < 2000 and next_offset and (not job['offset'] or next_offset < job['offset']):
+                job['offset'] = next_offset
+                self.fetch(job)
+                return
+            if not job['ids']:
+                self.stop(job, notify=False)
+                self.dialog(f,'Нет совпадений','В проверенной истории совпадений нет.')
+                return
+            job['ready'] = True
+            preview = '\n\n'.join(str(i+1)+'. '+s for i,s in enumerate(job['previews'][:8]))
+            self.dialog(f,'Найдено: '+str(len(job['ids'])),preview+'\n\nПоказано до 8 примеров. Удаление необратимо.',lambda: self.confirm(job),'К подтверждению',lambda: self.stop(job))
+        except Exception as e:
+            self.stop(job)
+            BulletinHelper.show_error(str(e))
+
+    def confirm(self, job):
+        if self.job is not job or not job['ready']:
+            return
+        if get_last_fragment() != job['fragment']:
+            BulletinHelper.show_info('Вернитесь в исходный чат или отмените операцию.')
+            return
+        self.dialog(job['fragment'],'Удалить сообщения?', 'Количество: '+str(len(job['ids']))+'\nЗапрос на удаление только для себя. Восстановление не гарантируется.',lambda: self.delete(job),'Удалить',lambda: self.stop(job))
+
+    def delete(self, job):
+        if self.job is not job or not job['ready'] or job.get('deleting'):
+            return
+        if get_last_fragment() != job['fragment']:
+            self.stop(job, notify=False)
+            BulletinHelper.show_error('Чат изменился. Повторите поиск.')
+            return
+        job['deleting'] = True
+        job.setdefault('submitted', 0)
+        self.delete_batch(job)
+
+    def delete_batch(self, job):
+        if self.job is not job:
+            return
+        if get_last_fragment() != job['fragment']:
+            job['deleting'] = False
+            BulletinHelper.show_info('Удаление приостановлено: чат изменился. Отправлено: ' + str(job['submitted']))
+            return
+        if not job['ids']:
+            self.stop(job, notify=False)
+            BulletinHelper.show_info('Передано клиенту: ' + str(job['submitted']) + '. Проверьте чат.')
+            return
+        batch = job['ids'][:100]
+        try:
+            ids = ArrayList()
+            for mid in batch:
+                ids.add(jint(mid))
+            job['controller'].deleteMessages(ids,None,None,job['did'],0,False,0)
+        except Exception as e:
+            job['deleting'] = False
+            self.dialog(job['fragment'], 'Удаление приостановлено', 'Передано клиенту: ' + str(job['submitted']) + '\nОсталось: ' + str(len(job['ids'])) + '\n' + str(e), lambda: self.confirm(job), 'Повторить')
+            return
+        del job['ids'][:len(batch)]
+        job['submitted'] += len(batch)
+        run_on_ui_thread(lambda: self.delete_batch(job), 100)

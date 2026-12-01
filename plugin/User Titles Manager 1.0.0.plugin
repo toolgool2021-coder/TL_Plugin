@@ -1,0 +1,226 @@
+import json
+from base_plugin import BasePlugin, MethodHook
+from android_utils import log, run_on_ui_thread
+from hook_utils import find_class, get_private_field
+from ui.settings import Header, Text, Input, Divider
+from ui.bulletin import BulletinHelper
+from android.os import Handler, Looper
+from com.exteragram.messenger.plugins import PluginsController
+from android.view.animation import AccelerateDecelerateInterpolator, DecelerateInterpolator
+from client_utils import get_last_fragment
+
+__name__ = "User Titles Manager"
+__description__ = "Добавляет кастомные админ-ранги рядом с именем пользователя."
+__icon__ = "TLplugins/4"
+__version__ = "1.0.0"
+__id__ = "user_titles_manager"
+__author__ = "@Toolgool,@TLplugins"
+__min_version__ = "12.2.10"
+
+class SetAdminRoleHook(MethodHook):
+    def __init__(self, plugin):
+        self.plugin = plugin
+    
+    def before_hooked_method(self, hook):
+        try:
+            args = hook.args
+            
+            if len(args) < 1:
+                return
+            
+            obj = hook.thisObject
+            
+            current_object = None
+            try:
+                current_object = get_private_field(obj, "currentObject")
+            except:
+                pass
+            
+            if not current_object:
+                return
+            
+            user_id = None
+            if hasattr(current_object, 'id'):
+                try:
+                    user_id = int(current_object.id)
+                except:
+                    pass
+            
+            if user_id and user_id in self.plugin._titles:
+                args[0] = self.plugin._titles[user_id]
+        except Exception as e:
+            log(f"SetAdminRoleHook error: {str(e)}")
+
+class UserTitlesManagerPlugin(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        self._titles = {}
+
+    def on_plugin_load(self):
+        try:
+            self._load_titles()
+            self._setup_hooks()
+            self.log("Plugin loaded successfully")
+        except Exception as e:
+            self.log(f"Plugin load error: {e}")
+
+    def _setup_hooks(self):
+        try:
+            user_cell = find_class("org.telegram.ui.Cells.UserCell")
+            if user_cell:
+                try:
+                    method = user_cell.getClass().getDeclaredMethod(
+                        "setAdminRole", 
+                        find_class("java.lang.String")
+                    )
+                    method.setAccessible(True)
+                    self.hook_method(method, SetAdminRoleHook(self))
+                    self.log("Hooked UserCell.setAdminRole()")
+                except Exception as e:
+                    self.log(f"Failed to hook setAdminRole: {e}")
+        except Exception as e:
+            self.log(f"Setup hooks error: {e}")
+
+    def _load_titles(self):
+        raw = self.get_setting("titles_db", "{}")
+        try:
+            d = json.loads(raw)
+            self._titles = {int(k): v for k, v in d.items()}
+        except:
+            self._titles = {}
+
+    def _add_title(self):
+        u = str(self.get_setting("user_id_input", "")).strip()
+        t = str(self.get_setting("title_input", "")).strip()
+        
+        if not u or not u.isdigit():
+            run_on_ui_thread(lambda: BulletinHelper.show_error("ID должен быть числом"))
+            return
+        
+        u = int(u)
+        
+        if not t:
+            run_on_ui_thread(lambda: BulletinHelper.show_error("Введите текст ранга"))
+            return
+        
+        if len(self._titles) >= 50 and u not in self._titles:
+            run_on_ui_thread(lambda: BulletinHelper.show_error("Лимит: максимум 50 рангов"))
+            return
+            
+        self._titles[u] = t
+        self._save_titles()
+        self.set_setting("user_id_input", "")
+        self.set_setting("title_input", "")
+        run_on_ui_thread(lambda: BulletinHelper.show_success(f"✅ ID {u} добавлен как '{t}'"))
+
+    def _del_title(self, uid):
+        if uid in self._titles:
+            del self._titles[uid]
+            self._save_titles()
+            run_on_ui_thread(lambda: BulletinHelper.show_success("✅ Удалено"))
+
+    def _save_titles(self):
+        self.set_setting("titles_db", json.dumps(self._titles))
+        self.refresh_settings()
+
+    def create_settings(self):
+        s = [
+            Header(text="👑 Admin Custom Titles"),
+            Text(text="Автор: @Toolgool v1.0.0"),
+            Text(text="Кастомные ранги рядом с именем", accent=True),
+            Divider(),
+            
+            Header(text="➕ Добавить новый ранг"),
+            Input(
+                key="user_id_input",
+                text="ID пользователя",
+                icon="msg_info",
+                on_change=lambda v: self.set_setting("user_id_input", v)
+            ),
+            Input(
+                key="title_input",
+                text="Текст ранга (Owner, Admin, Moderator и т.д.)",
+                icon="msg_edit",
+                on_change=lambda v: self.set_setting("title_input", v)
+            ),
+            Text(
+                text="Сохранить локально",
+                icon="msg_addbot",
+                accent=True,
+                on_click=lambda *a: self._add_title()
+            ),
+            Divider()
+        ]
+        
+        if self._titles:
+            s.append(Header(text=f"📋 Ваши ранги ({len(self._titles)}/50)"))
+            for uid in sorted(self._titles.keys()):
+                s.append(Text(
+                    text=f"ID: {uid} → {self._titles[uid]}", 
+                    icon="msg_filled_blocked_solar", 
+                    red=True,
+                    on_click=lambda view, x=uid: self._del_title(x)
+                ))
+            s.append(Divider())
+        else:
+            s.append(Header(text="📭 Нет сохранённых рангов"))
+
+        return s
+
+    def refresh_settings(self, *args):
+        def refresher():
+            try:
+                from android_utils import R as RunnableArg 
+                fragment = get_last_fragment()
+                listView = None
+                
+                if fragment:
+                    cls_name = str(fragment.getClass().getName())
+                    if "PluginSettingsActivity" in cls_name:
+                        try:
+                            listView = get_private_field(fragment, "listView")
+                        except:
+                            pass
+
+                if listView:
+                    listView.animate()\
+                        .alpha(0.0)\
+                        .setDuration(80)\
+                        .setInterpolator(AccelerateDecelerateInterpolator())\
+                        .withEndAction(RunnableArg(lambda: self._on_fade_out_complete(listView)))\
+                        .start()
+                else:
+                    PluginsController.getInstance().loadPluginSettings(self.id)
+
+            except Exception as e:
+                self.log(f"Refresh error: {e}")
+                try:
+                    PluginsController.getInstance().loadPluginSettings(self.id)
+                except:
+                    pass
+
+        run_on_ui_thread(refresher)
+
+    def _on_fade_out_complete(self, listView):
+        try:
+            from android_utils import R as RunnableArg
+            
+            PluginsController.getInstance().loadPluginSettings(self.id)
+            
+            def start_fade_in():
+                try:
+                    listView.setAlpha(0.0)
+                    listView.setTranslationY(20.0)
+                    listView.animate()\
+                        .alpha(1.0)\
+                        .translationY(0.0)\
+                        .setDuration(180)\
+                        .setInterpolator(DecelerateInterpolator())\
+                        .start()
+                except Exception as e:
+                    self.log(f"Fade in error: {e}")
+
+            Handler(Looper.getMainLooper()).postDelayed(RunnableArg(start_fade_in), 50)
+
+        except Exception as e:
+            self.log(f"Fade out error: {e}")

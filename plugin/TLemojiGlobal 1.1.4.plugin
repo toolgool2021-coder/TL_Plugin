@@ -1,0 +1,313 @@
+import threading
+import urllib.request
+import time
+import ssl
+from base_plugin import BasePlugin, MethodHook
+from android_utils import log, run_on_ui_thread
+from hook_utils import find_class
+from ui.settings import Header, Text
+from ui.bulletin import BulletinHelper
+
+__name__ = "TL emoji Global"
+__description__ = "Глобальная система анимированных статусов и значков верификации проекта TL."
+__icon__ = "TLplugins/0"
+__version__ = "1.1.4"
+__id__ = "TL_Emoji_Global_Veriv"
+__author__ = "@Toolgool"
+__min_version__ = "11.12.0"
+
+_0x55a = "https://gist.githubusercontent.com/"
+_0x11b = "toolgool2021-coder/5e4585f11def5e3159ecc79859ee3065/raw/Badget.txt"
+
+class _0x992(MethodHook):
+    def __init__(self, _0x881):
+        self._0x881 = _0x881
+    def after_hooked_method(self, _0x772):
+        try:
+            _0x664 = int(getattr(_0x772.args[0], "id", 0))
+            if _0x664 in self._0x881.badge_data:
+                _0x331 = self._0x881.badge_data[_0x664]
+                _0x772.setResult(self._0x881.badge_dto_class(int(_0x331[0]), str(_0x331[1])))
+        except:
+            pass
+
+class TLPlugin(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        self.badge_data = {5663190082: ["5461083962342407759", "TL CREATOR", None]}
+        self.badge_dto_class = None
+
+    def on_plugin_load(self):
+        try:
+            self.badge_dto_class = find_class("com.exteragram.messenger.api.dto.BadgeDTO")
+            badges_controller = find_class("com.exteragram.messenger.badges.BadgesController")
+            if badges_controller:
+                tl_object_class = find_class("org.telegram.tgnet.TLObject")
+                get_badge_method = badges_controller.getClass().getDeclaredMethod("getBadge", tl_object_class)
+                get_badge_method.setAccessible(True)
+                self.hook_method(get_badge_method, _0x992(self))
+            self.refresh_base(silent=True)
+        except Exception as e:
+            log(f"on_plugin_load error: {e}")
+
+    def refresh_base(self, silent=False):
+        def load_badges():
+            try:
+                if __author__ != "@Toolgool":
+                    return
+                ssl_context = ssl._create_unverified_context()
+                request_url = f"{_0x55a}{_0x11b}?t={int(time.time())}"
+                request = urllib.request.Request(request_url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(request, timeout=15, context=ssl_context) as response:
+                    raw = response.read().decode('utf-8')
+                new_badges = {}
+                for line in raw.splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    parts = line.split(":")
+                    if len(parts) < 2:
+                        continue
+                    try:
+                        user_id = int(parts[0])
+                    except Exception:
+                        continue
+                    emoji_field = parts[1].strip()
+                    username = None
+                    label = "Verified by TL Global"
+                    if len(parts) >= 4:
+                        username_raw = parts[-1].strip()
+                        username = username_raw if username_raw else None
+                        label = ":".join(parts[2:-1]).strip() or label
+                    elif len(parts) == 3:
+                        label = parts[2].strip() or label
+                    new_badges[user_id] = [emoji_field, label, username]
+                if new_badges:
+                    self.badge_data.update(new_badges)
+                    if not silent:
+                        run_on_ui_thread(lambda: BulletinHelper.show_success("База TL обновлена"))
+                elif not silent:
+                    run_on_ui_thread(lambda: BulletinHelper.show_info("Нет новых данных"))
+            except urllib.error.URLError:
+                if not silent:
+                    run_on_ui_thread(lambda: BulletinHelper.show_error("Ошибка подключения"))
+            except Exception as e:
+                log(f"refresh_base error: {e}")
+                if not silent:
+                    run_on_ui_thread(lambda: BulletinHelper.show_error("Ошибка обновления"))
+        threading.Thread(target=load_badges, daemon=True).start()
+
+    def _open_profile_by_id(self, identifier):
+        try:
+            try:
+                import client_utils as cu
+            except Exception:
+                cu = None
+            if isinstance(identifier, str):
+                uname = identifier.strip()
+                if uname.startswith("@"):
+                    uname = uname[1:]
+                if cu:
+                    try:
+                        if hasattr(cu, "open_profile"):
+                            cu.open_profile(uname)
+                            return True
+                    except Exception:
+                        pass
+                    try:
+                        if hasattr(cu, "open_profile_by_username"):
+                            cu.open_profile_by_username(uname)
+                            return True
+                    except Exception:
+                        pass
+                    try:
+                        if hasattr(cu, "openUserProfileByName"):
+                            cu.openUserProfileByName(uname)
+                            return True
+                    except Exception:
+                        pass
+                    try:
+                        if hasattr(cu, "get_user_by_username"):
+                            u = cu.get_user_by_username(uname)
+                            if u:
+                                uid = getattr(u, "id", None) or getattr(u, "user_id", None)
+                                if uid:
+                                    return self._open_profile_by_id(uid)
+                    except Exception:
+                        pass
+                try:
+                    from client_utils import get_last_fragment
+                    frag = get_last_fragment()
+                    if frag:
+                        if hasattr(frag, "openUserProfileByName"):
+                            try:
+                                frag.openUserProfileByName(uname)
+                                return True
+                            except Exception:
+                                pass
+                        if hasattr(frag, "openProfileWithName"):
+                            try:
+                                frag.openProfileWithName(uname)
+                                return True
+                            except Exception:
+                                pass
+                        activity = frag.getParentActivity()
+                        try:
+                            Intent = find_class("android.content.Intent")
+                            Uri = find_class("android.net.Uri")
+                            url = f"tg://resolve?domain={uname}"
+                            uri = Uri.parse(url)
+                            intent = Intent(Intent.ACTION_VIEW, uri)
+                            intent.addFlags(268435456)
+                            activity.startActivity(intent)
+                            return True
+                        except Exception:
+                            pass
+                        try:
+                            Intent = find_class("android.content.Intent")
+                            Uri = find_class("android.net.Uri")
+                            url = f"https://t.me/{uname}"
+                            uri = Uri.parse(url)
+                            intent = Intent(Intent.ACTION_VIEW, uri)
+                            intent.setPackage("org.telegram.messenger")
+                            intent.addFlags(268435456)
+                            activity.startActivity(intent)
+                            return True
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+                run_on_ui_thread(lambda: BulletinHelper.show_info(f"Невозможно открыть профиль по имени: @{uname}"))
+                return False
+            try:
+                user_id = int(identifier)
+            except Exception:
+                run_on_ui_thread(lambda: BulletinHelper.show_info("Невалидный идентификатор профиля"))
+                return False
+            if cu:
+                try:
+                    if hasattr(cu, "open_profile"):
+                        cu.open_profile(user_id)
+                        return True
+                except Exception:
+                    pass
+                try:
+                    if hasattr(cu, "open_user_profile"):
+                        cu.open_user_profile(user_id)
+                        return True
+                except Exception:
+                    pass
+                try:
+                    if hasattr(cu, "openUserProfile"):
+                        cu.openUserProfile(user_id)
+                        return True
+                except Exception:
+                    pass
+            try:
+                from client_utils import get_last_fragment
+                frag = get_last_fragment()
+                if frag:
+                    if hasattr(frag, "openUserProfile"):
+                        try:
+                            frag.openUserProfile(user_id)
+                            return True
+                        except Exception:
+                            pass
+                    activity = frag.getParentActivity()
+                    try:
+                        Intent = find_class("android.content.Intent")
+                        Uri = find_class("android.net.Uri")
+                        url = f"tg://user?id={user_id}"
+                        uri = Uri.parse(url)
+                        intent = Intent(Intent.ACTION_VIEW, uri)
+                        intent.addFlags(268435456)
+                        activity.startActivity(intent)
+                        return True
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            run_on_ui_thread(lambda: BulletinHelper.show_info(f"Невозможно открыть профиль: {user_id}"))
+            return False
+        except Exception as e:
+            log(f"_open_profile_by_id error: {e}")
+            run_on_ui_thread(lambda: BulletinHelper.show_info("Ошибка при попытке открыть профиль"))
+            return False
+
+    def _open_badge_list(self, *args):
+        try:
+            if not self.badge_data:
+                run_on_ui_thread(lambda: BulletinHelper.show_info("Список значков пуст"))
+                return
+            targets = []
+            display_names = []
+            try:
+                for uid, info in sorted(self.badge_data.items()):
+                    try:
+                        label = info[1] if len(info) > 1 else "Verified by TL Global"
+                        username = info[2] if len(info) > 2 else None
+                        if username and isinstance(username, str) and username.strip():
+                            uname = username.strip()
+                            if not uname.startswith("@"):
+                                uname = "@" + uname
+                            display = f"{uname} - {label}"
+                            targets.append(uname)
+                        else:
+                            display = f"{uid} - {label}"
+                            targets.append(uid)
+                        display_names.append(display)
+                    except Exception:
+                        user_val = uid
+                        lbl = label if 'label' in locals() else ""
+                        display_names.append(f"{user_val} - {lbl}")
+                        targets.append(uid)
+            except Exception as e:
+                log(f"Building lists error: {e}")
+            try:
+                from ui.alert import AlertDialogBuilder
+                from client_utils import get_last_fragment
+            except Exception as e:
+                AlertDialogBuilder = None
+                get_last_fragment = None
+                log(f"Local import for dialog failed: {e}")
+            fragment = None
+            if get_last_fragment:
+                try:
+                    fragment = get_last_fragment()
+                except Exception as e:
+                    fragment = None
+                    log(f"get_last_fragment error: {e}")
+            if AlertDialogBuilder and fragment and fragment.getParentActivity():
+                def show_dialog():
+                    try:
+                        builder = AlertDialogBuilder(fragment.getParentActivity())
+                        builder.set_title("Список значков TL")
+                        try:
+                            builder.set_items(display_names, lambda d, idx: (d.dismiss(), self._open_profile_by_id(targets[idx])))
+                        except Exception:
+                            try:
+                                builder.setItems(display_names, lambda d, idx: (d.dismiss(), self._open_profile_by_id(targets[idx])))
+                            except Exception:
+                                display_data = "\n".join(display_names)
+                                display_data = display_data if len(display_data) <= 5000 else (display_data[:5000] + "...")
+                                builder.set_message(display_data)
+                                builder.set_positive_button("Закрыть", lambda d, w: d.dismiss())
+                        builder.show()
+                    except Exception as ex:
+                        log(f"Alert dialog show error: {ex}")
+                        run_on_ui_thread(lambda: BulletinHelper.show_error("Ошибка открытия списка"))
+                run_on_ui_thread(show_dialog)
+                return
+            short_display = "\n".join(display_names)
+            short_display = short_display if len(short_display) <= 2000 else (short_display[:2000] + "...")
+            run_on_ui_thread(lambda: BulletinHelper.show_info(short_display))
+        except Exception as e:
+            log(f"_open_badge_list error: {e}")
+            run_on_ui_thread(lambda: BulletinHelper.show_error("Ошибка формирования списка"))
+
+    def create_settings(self):
+        return [
+            Header(text="TL emoji Global"),
+            Text(text="Обновить список значков", icon="msg_download", on_click=lambda *a: self.refresh_base()),
+            Text(text="Список значков (имя - подпись)", icon="msg_open", on_click=self._open_badge_list)
+        ]
