@@ -356,34 +356,6 @@
         {
           "id": "tl_split_screen",
           "name": "TL Split Screen",
-          "description": "Two native chats on one screen with adjustable split, independent navigation and empty-pane recovery. / Два чата на одном экране с настройкой размера, отдельной навигацией и выбором чата после выхода.",
-          "version": "1.0.1",
-          "author": "@Toolgool",
-          "min_version": "13.1.1",
-          "max_version": "",
-          "deprecated": false,
-          "categories": [
-            "chats",
-            "tools"
-          ],
-          "icon": "TLplugins/7",
-          "metadata": {
-            "__app_version__": ">=13.1.1",
-            "__sdk_version__": ">=1.4.4.3"
-          },
-          "path": "plugin/tl_split_screen.plugin",
-          "filename": "tl_split_screen.plugin",
-          "commit": "1222103b461cd6c5cc5049cc2d47264603b08e5c",
-          "date": "2026-12-02T20:29:57+06:00",
-          "message": "Release TL Split Screen 1.0.1",
-          "size": 29170,
-          "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/1222103b461cd6c5cc5049cc2d47264603b08e5c/plugin/tl_split_screen.plugin",
-          "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/1222103b461cd6c5cc5049cc2d47264603b08e5c/plugin/tl_split_screen.plugin",
-          "current": false
-        },
-        {
-          "id": "tl_split_screen",
-          "name": "TL Split Screen",
           "description": "Two native chats on one screen. Adjustable split and independent navigation. / Два нативных чата на одном экране с регулируемым разделителем.",
           "version": "1.0.0",
           "author": "@Toolgool",
@@ -410,7 +382,7 @@
           "current": false
         }
       ],
-      "version_count": 3
+      "version_count": 2
     },
     {
       "id": "user_titles_manager",
