@@ -176,3 +176,13 @@ button.status-tile{cursor:pointer}.status-tile::after{position:absolute;right:-2
 @media(max-width:390px){.status-overview{gap:6px}.status-tile{min-height:85px;padding:9px}.status-tile strong{font-size:21px}}
 @media(prefers-reduced-motion:reduce){.status-tile,.status-tile::after{transition:none}.status-tile:hover{transform:none}}
 .history-old-label{display:inline-flex;margin-left:8px;padding:3px 6px;border:1px solid #3a3d49;border-radius:5px;color:#aeb7d3;background:#1c1e26;font:700 8px/1 ui-monospace,SFMono-Regular,monospace;letter-spacing:.04em;vertical-align:middle}
+.status-overview{grid-template-columns:repeat(6,minmax(0,1fr))}
+.status-tile-experimental{color:#ff786f;background:linear-gradient(145deg,#211716,#171a20);border-color:#49302e}
+.card-release-note{margin:-3px 0 13px;padding:9px 10px;border:1px solid #4b302e;border-left:2px solid #ef625c;border-radius:8px;background:linear-gradient(110deg,#251917,#1b191a);animation:card-in .24s ease both}
+.card-release-note strong{display:block;margin-bottom:4px;color:#ff968f;font-size:8px;letter-spacing:.1em}
+.card-release-note p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0;color:#c3aaa7;font-size:9px;line-height:1.5;white-space:pre-line}
+.status-experimental{color:#ff9288;border-color:#653b37;background:#2a1b1a}
+@media(max-width:1100px){.status-overview{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.status-overview{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.status-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.card-release-note{animation:none}}
