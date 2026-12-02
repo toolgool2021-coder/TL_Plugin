@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T08:03:34.528318+00:00",
-  "commit": "8ca166b4ed08771d6b0ed852362aa87f2bd34dc5",
+  "generated_at": "2026-12-02T08:08:11.823903+00:00",
+  "commit": "0ca6d1ab2a8818183e19282da7ee1ddcdb8d4030",
   "repository": "https://github.com/toolgool2021-coder/TL_Plugin",
   "plugins": [
     {
@@ -241,7 +241,7 @@
       "description": "Floating native chat inside Telegram / Плавающий нативный чат внутри Telegram",
       "version": "1.0.0",
       "author": "@Toolgool",
-      "min_version": "",
+      "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
       "categories": [
@@ -299,7 +299,7 @@
       "description": "Шесть ответов, которые можно выбрать жестом рядом с полем ввода. / Choose one of six saved replies with a gesture beside the message field.",
       "version": "1.0.0",
       "author": "@Toolgool",
-      "min_version": "",
+      "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
       "categories": [
@@ -330,7 +330,7 @@
       "description": "Two native chats on one screen. Adjustable split and independent navigation. / Два нативных чата на одном экране с регулируемым разделителем.",
       "version": "1.0.0",
       "author": "@Toolgool",
-      "min_version": "",
+      "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
       "categories": [
