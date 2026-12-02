@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T15:46:24.936718+00:00",
+  "generated_at": "2026-12-02T15:57:17.225466+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -11,6 +11,7 @@
       "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "chats"
       ],
@@ -33,6 +34,7 @@
           "min_version": "12.2.10",
           "max_version": "",
           "deprecated": false,
+          "experimental": false,
           "categories": [
             "Other"
           ],
@@ -57,6 +59,7 @@
       "min_version": "11.12.0",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "Other"
       ],
@@ -81,6 +84,7 @@
       "min_version": "11.12.0",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "Other"
       ],
@@ -103,6 +107,7 @@
           "min_version": "11.12.0",
           "max_version": "",
           "deprecated": false,
+          "experimental": false,
           "categories": [
             "Other"
           ],
@@ -124,6 +129,7 @@
           "min_version": "11.12.0",
           "max_version": "",
           "deprecated": false,
+          "experimental": false,
           "categories": [
             "Other"
           ],
@@ -145,6 +151,7 @@
           "min_version": "11.12.0",
           "max_version": "",
           "deprecated": false,
+          "experimental": false,
           "categories": [
             "Other"
           ],
@@ -169,6 +176,7 @@
       "min_version": "11.12.0",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "Other"
       ],
@@ -191,6 +199,7 @@
           "min_version": "11.12.0",
           "max_version": "",
           "deprecated": false,
+          "experimental": false,
           "categories": [
             "Other"
           ],
@@ -215,6 +224,7 @@
       "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "chats",
         "tools"
@@ -243,6 +253,7 @@
       "min_version": "",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "Other"
       ],
@@ -267,6 +278,7 @@
       "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "chats",
         "tools"
@@ -289,55 +301,32 @@
     {
       "id": "tl_split_screen",
       "name": "TL Split Screen",
-      "description": "Up to three native chat panes with independent navigation. The third pane is experimental. / До трёх чатов с отдельной навигацией. Третий экран экспериментальный.",
-      "version": "1.0.2",
+      "description": "Two native chats with independent navigation, optional experimental third pane, and in-app update notices. / Два нативных чата с отдельной навигацией, экспериментальный третий экран и уведомления об обновлениях.",
+      "version": "1.0.1",
       "author": "@Toolgool",
       "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
+      "experimental": true,
       "categories": [
         "chats",
         "tools"
       ],
       "icon": "TLplugins/7",
       "metadata": {
-        "__changelog__": "Third pane is now available as an experiment with a warning and a strict three-pane limit. Added background GitHub version checks.",
+        "__changelog__": "1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.",
         "__app_version__": ">=13.1.1",
-        "__sdk_version__": ">=1.4.4.3"
+        "__sdk_version__": ">=1.4.4.3",
+        "__experimental__": true
       },
       "path": "plugin/tl_split_screen.plugin",
       "filename": "tl_split_screen.plugin",
-      "date": "2026-12-02T20:47:25+06:00",
-      "message": "Third pane is now available as an experiment with a warning and a strict three-pane limit. Added background GitHub version checks.",
-      "size": 40231,
+      "date": "2026-12-02T21:56:58+06:00",
+      "message": "1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.",
+      "size": 45478,
       "current": true,
       "added_date": "2026-12-01T17:47:35+06:00",
       "history": [
-        {
-          "id": "tl_split_screen",
-          "name": "TL Split Screen",
-          "description": "Two native chats on one screen with adjustable split, independent navigation and empty-pane recovery. / Два чата на одном экране с настройкой размера, отдельной навигацией и выбором чата после выхода.",
-          "version": "1.0.1",
-          "author": "@Toolgool",
-          "min_version": "13.1.1",
-          "max_version": "",
-          "deprecated": false,
-          "categories": [
-            "chats",
-            "tools"
-          ],
-          "icon": "TLplugins/7",
-          "metadata": {
-            "__app_version__": ">=13.1.1",
-            "__sdk_version__": ">=1.4.4.3"
-          },
-          "path": "plugin/tl_split_screen.plugin",
-          "filename": "tl_split_screen.plugin",
-          "date": "2026-12-02T20:29:57+06:00",
-          "message": "Release TL Split Screen 1.0.1",
-          "size": 29168,
-          "current": false
-        },
         {
           "id": "tl_split_screen",
           "name": "TL Split Screen",
@@ -347,6 +336,7 @@
           "min_version": "13.1.1",
           "max_version": "",
           "deprecated": false,
+          "experimental": false,
           "categories": [
             "chats",
             "tools"
@@ -364,7 +354,7 @@
           "current": false
         }
       ],
-      "version_count": 3
+      "version_count": 2
     },
     {
       "id": "user_titles_manager",
@@ -375,6 +365,7 @@
       "min_version": "12.2.10",
       "max_version": "",
       "deprecated": false,
+      "experimental": false,
       "categories": [
         "Other"
       ],
