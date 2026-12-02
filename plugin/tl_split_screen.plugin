@@ -32,7 +32,6 @@ _BUILD = 9
 __app_version__ = '>=13.1.1'
 __sdk_version__ = '>=1.4.4.3'
 __category__ = ['chats', 'tools']
-__experimental__ = True
 CATALOG_URL = 'https://plugin.toolgool.site/data/catalog.json'
 CATALOG_PAGE = 'https://plugin.toolgool.site/'
 
@@ -220,7 +219,7 @@ class TLSplitScreen(BasePlugin):
                 v.setOnClickListener(Click(visit))
             return v
         item(self.tr('До трёх экранов. Третий работает в экспериментальном режиме.','Up to three panes. The third pane is experimental.'))
-        item(self.tr('Экспериментальная версия · 1.0.1','Experimental build · 1.0.1'))
+        item(self.tr('Версия 1.0.1','Version 1.0.1'))
         feedback = item(self.tr('Отправить отзыв или сообщить о баге','Send feedback or report a bug'))
         feedback.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
         feedback.setOnClickListener(Click(lambda: self.send_feedback(activity)))
@@ -240,7 +239,7 @@ class TLSplitScreen(BasePlugin):
             intent = jclass('android.content.Intent')('android.intent.action.SEND')
             intent.setType('text/plain')
             intent.putExtra('android.intent.extra.TEXT',
-                'TL Split Screen feedback\nVersion: ' + __version__ + ' (experimental)\n\nDescribe the issue or suggestion:')
+                'TL Split Screen feedback\nVersion: ' + __version__ + '\n\nDescribe the issue or suggestion:')
             activity.startActivity(jclass('android.content.Intent').createChooser(
                 intent, self.tr('Куда отправить отзыв?', 'Choose where to send feedback')))
         except Exception as error:
