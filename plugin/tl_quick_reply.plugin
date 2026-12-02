@@ -65,12 +65,23 @@ class QuickReplyPlugin(BasePlugin):
 
         try:
             chat_class = jclass("org.telegram.ui.ChatActivity")
-            for method in chat_class.getDeclaredMethods():
+            methods = list(chat_class.getDeclaredMethods()) + list(chat_class.getMethods())
+            seen_methods = set()
+            for method in methods:
                 method_name = str(method.getName())
-                if method_name == "createView":
-                    self.hook_method(method, after=self.on_chat_created)
-                elif method_name == "onResume":
-                    self.hook_method(method, after=self.on_chat_resumed)
+                if method_name not in ("createView", "onResume"):
+                    continue
+                signature = str(method.toGenericString())
+                if signature in seen_methods:
+                    continue
+                seen_methods.add(signature)
+                try:
+                    if method_name == "createView":
+                        self.hook_method(method, after=self.on_chat_created)
+                    else:
+                        self.hook_method(method, after=self.on_chat_resumed)
+                except Exception:
+                    self.log_exception("Could not hook ChatActivity." + method_name)
         except Exception:
             self.log_exception("Could not hook ChatActivity lifecycle methods")
 
