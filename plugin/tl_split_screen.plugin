@@ -8,7 +8,7 @@ from java import dynamic_proxy
 from android.view import View, MotionEvent
 from android.text import TextWatcher
 from android.app import Dialog
-from android.os import Bundle
+from android.os import Bundle, Handler, Looper
 from java import jclass
 from android.content import DialogInterface
 from android.graphics.drawable import GradientDrawable
@@ -19,11 +19,11 @@ from org.telegram.ui.ActionBar import Theme
 
 __id__ = 'tl_split_screen'
 __name__ = 'TL Split Screen'
-__description__ = 'Two native chats on one screen. Adjustable split and independent navigation. / Два нативных чата на одном экране с регулируемым разделителем.'
+__description__ = 'Two native chats on one screen with adjustable split, independent navigation and empty-pane recovery. / Два чата на одном экране с настройкой размера, отдельной навигацией и выбором чата после выхода.'
 __author__ = '@Toolgool'
-__version__ = '1.0.0'
+__version__ = '1.0.1'
 __icon__ = 'TLplugins/7'
-_BUILD = 6
+_BUILD = 7
 __app_version__ = '>=13.1.1'
 __sdk_version__ = '>=1.4.4.3'
 __category__ = ['chats', 'tools']
@@ -53,12 +53,25 @@ class SearchWatcher(dynamic_proxy(TextWatcher)):
     def afterTextChanged(self, s):
         pass
 
+class Tick(dynamic_proxy(jclass('java.lang.Runnable'))):
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+    def run(self):
+        self.fn()
+
 class TLSplitScreen(BasePlugin):
     def on_plugin_load(self):
         self.saved = None
         self.orientation = 1
         self.split_ratio = .5
         self.native_chats = []
+        self.pane_layouts = []
+        self.pane_holders = []
+        self.pane_peers = []
+        self.empty_panes = set()
+        self.monitor_handler = None
+        self.monitor_task = None
         self.window = None
         self.generation = 0
         self.add_menu_item(MenuItemData(menu_type=MenuItemType.CHAT_ACTION_MENU, text='TL Split Screen', on_click=self.choose, icon='msg_info'))
@@ -74,6 +87,7 @@ class TLSplitScreen(BasePlugin):
         self.origin = None
 
     def close(self):
+        self.stop_monitor()
         if self.window:
             window, self.window = self.window, None
             try:
@@ -82,6 +96,13 @@ class TLSplitScreen(BasePlugin):
                 self.cleanup_native()
 
     def choose(self, ctx):
+        if self.window is not None:
+            try:
+                if self.window.isShowing():
+                    run_on_ui_thread(lambda: BulletinHelper.show_info(self.tr('Доступно не больше двух экранов', 'Only two chat panes are available')))
+                    return
+            except Exception:
+                pass
         run_on_ui_thread(lambda: self.pick(ctx))
 
     def pick(self, ctx):
@@ -207,7 +228,8 @@ class TLSplitScreen(BasePlugin):
         scroll.addView(rows)
         root.addView(scroll, LinearLayout.LayoutParams(-1, dp(320)))
         builder = AlertDialogBuilder(activity)
-        builder.set_title(self.tr('Второй чат', 'Second chat'))
+        builder.set_title(self.tr('Выберите чат' if on_selected is not None else 'Второй чат',
+                                  'Choose a chat' if on_selected is not None else 'Second chat'))
         builder.set_view(root)
         builder.set_negative_button(self.tr('Отмена', 'Cancel'), lambda b,w: b.dismiss())
         selected = [False]
@@ -279,7 +301,12 @@ class TLSplitScreen(BasePlugin):
             return en
 
     def cleanup_native(self):
+        self.stop_monitor()
         chats, self.native_chats = self.native_chats, []
+        self.pane_layouts = []
+        self.pane_holders = []
+        self.pane_peers = []
+        self.empty_panes = set()
         for layout in reversed(chats):
             try:
                 layout.onPause()
@@ -290,7 +317,138 @@ class TLSplitScreen(BasePlugin):
             except Exception as e:
                 self.log('Cleanup: ' + str(e))
 
+    def stop_monitor(self):
+        handler, task = self.monitor_handler, self.monitor_task
+        self.monitor_handler = None
+        self.monitor_task = None
+        if handler is not None and task is not None:
+            try:
+                handler.removeCallbacks(task)
+            except Exception as e:
+                self.log('Monitor cleanup: ' + str(e))
+
+    def start_monitor(self, token):
+        self.stop_monitor()
+        self.monitor_handler = Handler(Looper.getMainLooper())
+        self.monitor_task = Tick(lambda: self.monitor_panes(token))
+        self.monitor_handler.postDelayed(self.monitor_task, 350)
+
+    def monitor_panes(self, token):
+        if token != self.generation or self.window is None:
+            return
+        try:
+            if not self.window.isShowing():
+                return
+            for index, layout in enumerate(list(self.pane_layouts)):
+                if index in self.empty_panes:
+                    continue
+                stack = layout.getFragmentStack()
+                if stack is None or stack.size() == 0:
+                    self.empty_panes.add(index)
+                    self.release_native_layout(layout)
+                    if layout in self.native_chats:
+                        self.native_chats.remove(layout)
+                    self.show_empty_pane(index, token)
+            if len(self.empty_panes) == 2:
+                self.close()
+                return
+        except Exception as e:
+            self.log('Pane monitor: ' + str(e))
+        if token == self.generation and self.monitor_handler is not None:
+            self.monitor_handler.postDelayed(self.monitor_task, 350)
+
+    def release_native_layout(self, layout):
+        try:
+            layout.onPause()
+        except Exception as e:
+            self.log('Pause pane: ' + str(e))
+        try:
+            layout.removeAllFragments()
+        except Exception as e:
+            self.log('Remove pane: ' + str(e))
+
+    def show_empty_pane(self, index, token):
+        if token != self.generation or index >= len(self.pane_holders):
+            return
+        holder = self.pane_holders[index]
+        holder.removeAllViews()
+        holder.setGravity(Gravity.CENTER)
+        holder.setPadding(0, 0, 0, 0)
+        panel = LinearLayout(holder.getContext())
+        panel.setOrientation(1)
+        panel.setGravity(Gravity.CENTER)
+        density = holder.getResources().getDisplayMetrics().density
+        dp = lambda n: int(n * density + .5)
+        icon = TextView(holder.getContext())
+        icon.setText('＋')
+        icon.setTextSize(34)
+        icon.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
+        icon.setGravity(Gravity.CENTER)
+        panel.addView(icon, LinearLayout.LayoutParams(dp(64), dp(64)))
+        title = TextView(holder.getContext())
+        title.setText(self.tr('Этот экран свободен', 'This pane is empty'))
+        title.setTextSize(16)
+        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+        title.setGravity(Gravity.CENTER)
+        panel.addView(title, LinearLayout.LayoutParams(-2, -2))
+        button = Button(holder.getContext())
+        button.setText(self.tr('Выбрать чат', 'Choose a chat'))
+        button.setOnClickListener(Click(lambda: self.pick_for_pane(index, token)))
+        panel.addView(button, LinearLayout.LayoutParams(-2, dp(48)))
+        panel.setOnClickListener(Click(lambda: self.pick_for_pane(index, token)))
+        holder.addView(panel, LinearLayout.LayoutParams(-1, -1))
+
+    def pick_for_pane(self, index, token):
+        if token != self.generation or index >= len(self.pane_peers):
+            return
+        other = 1 - index
+        self.pick_second(self.current_activity, self.current_account,
+                         self.pane_peers[other],
+                         on_selected=lambda peer: self.replace_pane(index, peer, token))
+
+    def replace_pane(self, index, peer, token):
+        if token != self.generation or self.window is None or index >= len(self.pane_holders):
+            return
+        Navigation = jclass('org.telegram.ui.ActionBar.INavigationLayout')
+        Chat = jclass('org.telegram.ui.ChatActivity')
+        ArrayList = jclass('java.util.ArrayList')
+        holder = self.pane_holders[index]
+        layout = None
+        try:
+            args = Bundle()
+            args.putLong('user_id' if peer > 0 else 'chat_id', abs(peer))
+            layout = Navigation.newLayout(self.current_activity, False)
+            layout.setFragmentStack(ArrayList())
+            layout.setRemoveActionBarExtraHeight(True)
+            holder.removeAllViews()
+            holder.setGravity(Gravity.TOP)
+            holder.addView(layout.getView(), LinearLayout.LayoutParams(-1, -1))
+            chat = Chat(args)
+            if int(chat.getCurrentAccount()) != self.current_account:
+                raise ValueError('Native chat account mismatch')
+            opened = layout.presentFragment(chat, False, True, False, False)
+            if opened is False or layout.getFragmentStack().size() == 0:
+                raise RuntimeError('Could not open selected chat')
+            self.pane_layouts[index] = layout
+            self.pane_peers[index] = peer
+            self.empty_panes.discard(index)
+            self.native_chats.append(layout)
+        except Exception as e:
+            holder.removeAllViews()
+            if layout is not None:
+                self.release_native_layout(layout)
+            self.log('Replace pane: ' + str(e))
+            BulletinHelper.show_error(self.tr('Не удалось открыть этот чат', 'Could not open this chat'))
+            self.show_empty_pane(index, token)
+
     def open(self, activity, account, first, second):
+        if self.window is not None:
+            try:
+                if self.window.isShowing():
+                    BulletinHelper.show_info(self.tr('Доступно не больше двух экранов', 'Only two chat panes are available'))
+                    return
+            except Exception:
+                pass
         self.close()
         self.generation += 1
         token = self.generation
@@ -374,6 +532,12 @@ class TLSplitScreen(BasePlugin):
                 if layout.getFragmentStack().size() == 0:
                     raise RuntimeError('Empty navigation stack')
                 panes.addView(holder,LinearLayout.LayoutParams(-1,0,1.))
+            self.pane_layouts = list(self.native_chats)
+            self.pane_holders = holders
+            self.pane_peers = [first, second]
+            self.empty_panes = set()
+            self.current_activity = activity
+            self.current_account = account
             def resize():
                 vertical=panes.getOrientation()==1
                 self.orientation = panes.getOrientation()
@@ -400,6 +564,7 @@ class TLSplitScreen(BasePlugin):
             window=dialog.getWindow()
             window.setLayout(-1,-1)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+            self.start_monitor(token)
         except Exception as e:
             report = f'TL Split Screen {__version__} (build {_BUILD})\n' + traceback.format_exc()
             for name in ('org.telegram.ui.ActionBar.INavigationLayout', 'org.telegram.ui.ChatActivity', 'org.telegram.ui.ActionBar.ActionBarLayout'):
@@ -470,3 +635,4 @@ class Drag(dynamic_proxy(View.OnTouchListener)):
             view.getParent().requestDisallowInterceptTouchEvent(False)
             return True
         return False
+
