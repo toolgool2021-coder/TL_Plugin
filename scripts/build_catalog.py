@@ -44,7 +44,7 @@ def snap(path,sha,current=False):
   requirement=txt(m.get('__app_version__'))
   match=re.match(r'^>=\s*(\d+(?:\.\d+)*)',requirement)
   minimum=match.group(1) if match else ''
- return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':minimum,'max_version':txt(m.get('__max_version__')),'deprecated':truthy(m.get('__deprecated__')) or truthy(m.get('__status__')),'experimental':truthy(m.get('__experimental__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'date':date,'message':notes or message,'size':len(src.encode()),'current':current}
+ return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':minimum,'max_version':txt(m.get('__max_version__')),'deprecated':truthy(m.get('__deprecated__')) or truthy(m.get('__status__')),'experimental':truthy(m.get('__experimental__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'date':date,'message':notes or message,'size':len(src.encode()),'current':current,'_sha':sha}
 def main():
  PLUGINS.mkdir(exist_ok=True); OUT.parent.mkdir(exist_ok=True); head=git('rev-parse','HEAD'); paths=sorted(p.relative_to(ROOT).as_posix() for p in PLUGINS.rglob('*.plugin') if p.is_file()); commits={}; invalid=[]; groups={}; valid_paths=set()
  for path in paths:
@@ -68,8 +68,17 @@ def main():
    if old is None or x['current'] or (not old['current'] and x['date']>old['date']):uniq[x['version']]=x
   versions=sorted(uniq.values(),key=lambda x:sem(x['version']),reverse=True); current=next((x for x in versions if x['current']),None)
   if current:
-   history=[x for x in versions if x is not current and sem(x['version']) < sem(current['version'])]
-   result.append({**current,'added_date':min((x['date'] for x in items if x['date']),default=current['date']),'history':history,'version_count':1+len(history)})
+   history=[]
+   for old in versions:
+    if old is current or sem(old['version']) >= sem(current['version']): continue
+    safe_id=re.sub(r'[^A-Za-z0-9._-]+','_',pid).strip('._') or 'plugin'
+    safe_ver=re.sub(r'[^A-Za-z0-9._-]+','_',old['version']).strip('._') or 'version'
+    archive=f'history/{safe_id}/{safe_ver}.plugin'
+    try: source=git('show',f"{old['_sha']}:{old['path']}")
+    except subprocess.CalledProcessError: continue
+    target=ROOT/archive; target.parent.mkdir(parents=True,exist_ok=True); target.write_text(source,encoding='utf-8')
+    history.append({**{k:v for k,v in old.items() if k!='_sha'},'path':archive,'filename':f'{safe_id}-{safe_ver}.plugin'})
+   result.append({**{k:v for k,v in current.items() if k!='_sha'},'added_date':min((x['date'] for x in items if x['date']),default=current['date']),'history':history,'version_count':1+len(history)})
  result.sort(key=lambda x:x['name'].casefold())
  data={'schema':1,'generated_at':dt.datetime.now(dt.timezone.utc).isoformat(),'plugins':result,'invalid':invalid}
  OUT.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8'); print(f'Generated {len(result)} plugins, {sum(x["version_count"] for x in result)} versions, {len(invalid)} invalid files')
