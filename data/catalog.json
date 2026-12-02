@@ -307,7 +307,7 @@
       "min_version": "13.1.1",
       "max_version": "",
       "deprecated": false,
-      "experimental": true,
+      "experimental": false,
       "categories": [
         "chats",
         "tools"
@@ -316,8 +316,7 @@
       "metadata": {
         "__changelog__": "1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.",
         "__app_version__": ">=13.1.1",
-        "__sdk_version__": ">=1.4.4.3",
-        "__experimental__": true
+        "__sdk_version__": ">=1.4.4.3"
       },
       "path": "plugin/tl_split_screen.plugin",
       "filename": "tl_split_screen.plugin",
