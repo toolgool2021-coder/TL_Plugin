@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T08:08:11.823903+00:00",
-  "commit": "0ca6d1ab2a8818183e19282da7ee1ddcdb8d4030",
+  "generated_at": "2026-12-02T08:25:46.004502+00:00",
+  "commit": "6afe07e5db60fcd4feb9423890d6f8e7ffaa1cea",
   "repository": "https://github.com/toolgool2021-coder/TL_Plugin",
   "plugins": [
     {
@@ -313,12 +313,12 @@
       },
       "path": "plugin/tl_quick_reply.plugin",
       "filename": "tl_quick_reply.plugin",
-      "commit": "8ca166b4ed08771d6b0ed852362aa87f2bd34dc5",
-      "date": "2026-12-02T14:03:19+06:00",
-      "message": "Rebuild TL Quick Reply and track GitHub plugin updates",
-      "size": 31315,
-      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/8ca166b4ed08771d6b0ed852362aa87f2bd34dc5/plugin/tl_quick_reply.plugin",
-      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/8ca166b4ed08771d6b0ed852362aa87f2bd34dc5/plugin/tl_quick_reply.plugin",
+      "commit": "6afe07e5db60fcd4feb9423890d6f8e7ffaa1cea",
+      "date": "2026-12-02T14:25:38+06:00",
+      "message": "Fix quick reply chat lifecycle and fast gesture animations",
+      "size": 34169,
+      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/6afe07e5db60fcd4feb9423890d6f8e7ffaa1cea/plugin/tl_quick_reply.plugin",
+      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/6afe07e5db60fcd4feb9423890d6f8e7ffaa1cea/plugin/tl_quick_reply.plugin",
       "current": true,
       "added_date": "2026-12-01T18:55:34+06:00",
       "history": [],
