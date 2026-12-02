@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T14:30:08.881584+00:00",
-  "commit": "1222103b461cd6c5cc5049cc2d47264603b08e5c",
+  "generated_at": "2026-12-02T14:47:34.347222+00:00",
+  "commit": "289867f37fb0f420d18d354e82174d8926349acf",
   "repository": "https://github.com/toolgool2021-coder/TL_Plugin",
   "plugins": [
     {
@@ -327,8 +327,8 @@
     {
       "id": "tl_split_screen",
       "name": "TL Split Screen",
-      "description": "Two native chats on one screen with adjustable split, independent navigation and empty-pane recovery. / Два чата на одном экране с настройкой размера, отдельной навигацией и выбором чата после выхода.",
-      "version": "1.0.1",
+      "description": "Up to three native chat panes with independent navigation. The third pane is experimental. / До трёх чатов с отдельной навигацией. Третий экран экспериментальный.",
+      "version": "1.0.2",
       "author": "@Toolgool",
       "min_version": "13.1.1",
       "max_version": "",
@@ -339,20 +339,49 @@
       ],
       "icon": "TLplugins/7",
       "metadata": {
+        "__changelog__": "Third pane is now available as an experiment with a warning and a strict three-pane limit. Added background GitHub version checks.",
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3"
       },
       "path": "plugin/tl_split_screen.plugin",
       "filename": "tl_split_screen.plugin",
-      "commit": "1222103b461cd6c5cc5049cc2d47264603b08e5c",
-      "date": "2026-12-02T20:30:16+06:00",
-      "message": "Release TL Split Screen 1.0.1",
-      "size": 29170,
-      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/1222103b461cd6c5cc5049cc2d47264603b08e5c/plugin/tl_split_screen.plugin",
-      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/1222103b461cd6c5cc5049cc2d47264603b08e5c/plugin/tl_split_screen.plugin",
+      "commit": "289867f37fb0f420d18d354e82174d8926349acf",
+      "date": "2026-12-02T20:47:25+06:00",
+      "message": "Third pane is now available as an experiment with a warning and a strict three-pane limit. Added background GitHub version checks.",
+      "size": 40231,
+      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/289867f37fb0f420d18d354e82174d8926349acf/plugin/tl_split_screen.plugin",
+      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/289867f37fb0f420d18d354e82174d8926349acf/plugin/tl_split_screen.plugin",
       "current": true,
       "added_date": "2026-12-01T17:47:35+06:00",
       "history": [
+        {
+          "id": "tl_split_screen",
+          "name": "TL Split Screen",
+          "description": "Two native chats on one screen with adjustable split, independent navigation and empty-pane recovery. / Два чата на одном экране с настройкой размера, отдельной навигацией и выбором чата после выхода.",
+          "version": "1.0.1",
+          "author": "@Toolgool",
+          "min_version": "13.1.1",
+          "max_version": "",
+          "deprecated": false,
+          "categories": [
+            "chats",
+            "tools"
+          ],
+          "icon": "TLplugins/7",
+          "metadata": {
+            "__app_version__": ">=13.1.1",
+            "__sdk_version__": ">=1.4.4.3"
+          },
+          "path": "plugin/tl_split_screen.plugin",
+          "filename": "tl_split_screen.plugin",
+          "commit": "1222103b461cd6c5cc5049cc2d47264603b08e5c",
+          "date": "2026-12-02T20:29:57+06:00",
+          "message": "Release TL Split Screen 1.0.1",
+          "size": 29168,
+          "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/1222103b461cd6c5cc5049cc2d47264603b08e5c/plugin/tl_split_screen.plugin",
+          "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/1222103b461cd6c5cc5049cc2d47264603b08e5c/plugin/tl_split_screen.plugin",
+          "current": false
+        },
         {
           "id": "tl_split_screen",
           "name": "TL Split Screen",
@@ -382,7 +411,7 @@
           "current": false
         }
       ],
-      "version_count": 2
+      "version_count": 3
     },
     {
       "id": "user_titles_manager",
