@@ -22,11 +22,11 @@ jobs:
           fetch-depth: 0
       - name: Generate safe metadata and version history
         run: python3 scripts/build_catalog.py
-      - name: Commit catalog when changed
+      - name: Commit catalog and archived versions when changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/catalog.json
+          git add data/catalog.json history/
           if ! git diff --cached --quiet; then
             git commit -m "Update generated plugin catalog"
             git push
