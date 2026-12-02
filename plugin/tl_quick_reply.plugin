@@ -1,7 +1,7 @@
 import math
 import traceback
 
-from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from base_plugin import AppEvent, BasePlugin, MenuItemData, MenuItemType
 from android_utils import R, run_on_ui_thread
 from client_utils import get_last_fragment
 from ui.alert import AlertDialogBuilder
@@ -26,7 +26,7 @@ __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.4.3"
 __category__ = ["chats", "tools"]
 
-TAG = "tl_quick_reply:v1"
+TAG_PREFIX = "tl_quick_reply:"
 MAX_REPLIES = 6
 MAX_REPLY_LENGTH = 4096
 
@@ -42,6 +42,9 @@ class QuickReplyPlugin(BasePlugin):
     def on_plugin_load(self):
         self.active = True
         self.russian = self.read_language()
+        # A per-load tag prevents a button left behind by a hot reload from
+        # being mistaken for the current instance's live button.
+        self.button_tag = TAG_PREFIX + str(id(self))
         self.buttons = []
         self.overlay = None
         self.cells = []
@@ -63,12 +66,19 @@ class QuickReplyPlugin(BasePlugin):
         try:
             chat_class = jclass("org.telegram.ui.ChatActivity")
             for method in chat_class.getDeclaredMethods():
-                if str(method.getName()) == "createView":
+                method_name = str(method.getName())
+                if method_name == "createView":
                     self.hook_method(method, after=self.on_chat_created)
+                elif method_name == "onResume":
+                    self.hook_method(method, after=self.on_chat_resumed)
         except Exception:
-            self.log_exception("Could not hook ChatActivity.createView")
+            self.log_exception("Could not hook ChatActivity lifecycle methods")
 
-        run_on_ui_thread(self.attach_current, 120)
+        self.attach_current()
+
+    def on_app_event(self, event_type):
+        if self.active and event_type == AppEvent.RESUME:
+            self.attach_current()
 
     def on_plugin_unload(self):
         self.active = False
@@ -146,20 +156,33 @@ class QuickReplyPlugin(BasePlugin):
         if not self.active:
             return
         fragment = hook_param.thisObject
-        run_on_ui_thread(lambda: self.refresh_chat(fragment))
+        run_on_ui_thread(lambda: self.refresh_chat(fragment), 80)
+
+    def on_chat_resumed(self, hook_param):
+        if not self.active:
+            return
+        fragment = hook_param.thisObject
+        self.schedule_attach(fragment)
 
     def refresh_chat(self, fragment):
         self.gesture = None
         self.touch_start = None
         self.dragged = False
         self.close_menu(False)
-        self.attach(fragment)
+        self.schedule_attach(fragment)
+
+    def schedule_attach(self, fragment):
+        # ChatActivity creates/rebuilds its composer around lifecycle callbacks.
+        # Retry after layout construction so the button is attached to the live row.
+        for delay in (0, 180, 520, 1100):
+            run_on_ui_thread(lambda current=fragment: self.attach(current), delay)
 
     def attach_current(self):
         if not self.active:
             return
         try:
-            self.attach(get_last_fragment())
+            fragment = get_last_fragment()
+            self.schedule_attach(fragment)
         except Exception:
             self.log_exception("Could not attach to the current chat")
 
@@ -197,14 +220,31 @@ class QuickReplyPlugin(BasePlugin):
             if not isinstance(attach_layout, LinearLayout):
                 raise TypeError("Attachment row is not a LinearLayout")
 
-            for child_index in range(int(attach_layout.getChildCount())):
+            existing_button = None
+            for child_index in range(int(attach_layout.getChildCount()) - 1, -1, -1):
                 child = attach_layout.getChildAt(child_index)
-                if str(child.getTag() or "") == TAG:
-                    return
+                child_tag = str(child.getTag() or "")
+                if child_tag.startswith(TAG_PREFIX):
+                    if child_tag == self.button_tag and existing_button is None:
+                        existing_button = child
+                    else:
+                        # Remove remnants from a previous hot-loaded instance.
+                        child.setOnTouchListener(None)
+                        child.setTag(None)
+                        attach_layout.removeView(child)
+
+            if existing_button is not None:
+                listener = TouchListener(
+                    lambda view, event: self.on_touch(fragment, composer, view, event)
+                )
+                existing_button.setOnTouchListener(listener)
+                self.buttons.append((attach_layout, existing_button, listener))
+                self.prune_buttons()
+                return True
 
             context = attach_layout.getContext()
             button = ImageView(context)
-            button.setTag(TAG)
+            button.setTag(self.button_tag)
             button.setScaleType(ImageView.ScaleType.CENTER_INSIDE)
             padding = self.dp(context, 10)
             button.setPadding(padding, padding, padding, padding)
@@ -230,18 +270,28 @@ class QuickReplyPlugin(BasePlugin):
             )
             self.buttons.append((attach_layout, button, listener))
             self.prune_buttons()
+            return True
         except Exception:
-            self.log_exception("Could not add the quick reply button")
+            self.log_exception("Could not attach the quick reply button")
+            return False
 
     def prune_buttons(self):
         retained = []
         for entry in self.buttons:
             parent, button, listener = entry
             try:
-                if button.getParent() is parent:
+                if button.getParent() is not parent:
+                    button.setOnTouchListener(None)
+                    continue
+                duplicate_index = next(
+                    (index for index, existing in enumerate(retained)
+                     if existing[1] is button), None
+                )
+                if duplicate_index is None:
                     retained.append(entry)
                 else:
-                    button.setOnTouchListener(None)
+                    # Keep the newest callback after a lifecycle rebind.
+                    retained[duplicate_index] = entry
             except Exception:
                 button.setOnTouchListener(None)
         while len(retained) > 12:
@@ -257,6 +307,7 @@ class QuickReplyPlugin(BasePlugin):
 
     def close_menu(self, animated=False):
         current = self.overlay
+        cells = self.cells
         self.overlay = None
         self.host_origin = None
         self.cells = []
@@ -268,6 +319,11 @@ class QuickReplyPlugin(BasePlugin):
         try:
             panel.animate().cancel()
             if animated and self.active and self.get_setting("animations", True):
+                # Finish staggered chip entrances before fading the menu out.
+                for cell in cells:
+                    cell.animate().cancel()
+                    cell.setAlpha(1.0)
+                panel.setAlpha(1.0)
                 panel.animate().alpha(0.0).setDuration(90).setInterpolator(
                     DecelerateInterpolator()
                 ).withEndAction(R(lambda: self.remove_panel(host, panel))).start()
@@ -470,9 +526,9 @@ class QuickReplyPlugin(BasePlugin):
         panel.addView(hint, hint_params)
         self.hint = hint
 
-        panel.setAlpha(0.0 if animations else 1.0)
-        if animations:
-            panel.animate().alpha(1.0).setDuration(130).start()
+        # Keep the touch surface at full opacity. Individual chips animate in;
+        # a separate panel fade could be canceled by a fast selection midway.
+        panel.setAlpha(1.0)
         return True
 
     def select_cell(self, event):
@@ -494,13 +550,16 @@ class QuickReplyPlugin(BasePlugin):
             surface = self.color("key_windowBackgroundWhite")
             for index, cell in enumerate(self.cells):
                 selected = index == chosen
+                # A fast drag can cancel a delayed entrance before it finishes.
+                # Restore opacity before applying the selection animation.
+                cell.animate().cancel()
+                cell.setAlpha(1.0)
                 fill = accent if selected else surface
                 stroke = (accent & 0x00ffffff) | (0x99000000 if selected else 0x22000000)
                 cell.setBackground(self.rounded(
                     fill, self.dp(cell.getContext(), 16), stroke, self.dp(cell.getContext(), 1)
                 ))
                 cell.setTextColor(self.signed(surface if selected else foreground))
-                cell.animate().cancel()
                 scale = 1.05 if selected else 1.0
                 duration = 110 if self.get_setting("animations", True) else 0
                 cell.animate().scaleX(scale).scaleY(scale).setDuration(duration).start()
