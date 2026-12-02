@@ -23,16 +23,17 @@ from org.telegram.ui.ActionBar import Theme
 
 __id__ = 'tl_split_screen'
 __name__ = 'TL Split Screen'
-__description__ = 'Up to three native chat panes with independent navigation. The third pane is experimental. / До трёх чатов с отдельной навигацией. Третий экран экспериментальный.'
+__description__ = 'Two native chats with independent navigation, optional experimental third pane, and in-app update notices. / Два нативных чата с отдельной навигацией, экспериментальный третий экран и уведомления об обновлениях.'
 __author__ = '@Toolgool'
-__version__ = '1.0.2'
-__changelog__ = 'Third pane is now available as an experiment with a warning and a strict three-pane limit. Added background GitHub version checks.'
+__version__ = '1.0.1'
+__changelog__ = '1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.'
 __icon__ = 'TLplugins/7'
-_BUILD = 8
+_BUILD = 9
 __app_version__ = '>=13.1.1'
 __sdk_version__ = '>=1.4.4.3'
 __category__ = ['chats', 'tools']
-CATALOG_URL = 'https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/main/data/catalog.json'
+__experimental__ = True
+CATALOG_URL = 'https://plugin.toolgool.site/data/catalog.json'
 CATALOG_PAGE = 'https://plugin.toolgool.site/'
 
 class Click(dynamic_proxy(View.OnClickListener)):
@@ -85,6 +86,8 @@ class TLSplitScreen(BasePlugin):
         self.window = None
         self.generation = 0
         self.update_check_running = False
+        self.remove_pane_button = None
+        self.divider_drag_listener = None
         self.check_updates(silent=True)
         self.add_menu_item(MenuItemData(menu_type=MenuItemType.CHAT_ACTION_MENU, text='TL Split Screen', on_click=self.choose, icon='msg_info'))
 
@@ -217,6 +220,10 @@ class TLSplitScreen(BasePlugin):
                 v.setOnClickListener(Click(visit))
             return v
         item(self.tr('До трёх экранов. Третий работает в экспериментальном режиме.','Up to three panes. The third pane is experimental.'))
+        item(self.tr('Экспериментальная версия · 1.0.1','Experimental build · 1.0.1'))
+        feedback = item(self.tr('Отправить отзыв или сообщить о баге','Send feedback or report a bug'))
+        feedback.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
+        feedback.setOnClickListener(Click(lambda: self.send_feedback(activity)))
         item('Developer · @Toolgool', 'https://t.me/Toolgool')
         item('Toolgool.site', 'https://toolgool.site/')
         item('TL Plugins · plugin.toolgool.site', 'https://plugin.toolgool.site/')
@@ -227,6 +234,18 @@ class TLSplitScreen(BasePlugin):
         builder.set_view(root)
         builder.set_positive_button(self.tr('Закрыть','Close'), lambda b,w: b.dismiss())
         builder.show()
+
+    def send_feedback(self, activity):
+        try:
+            intent = jclass('android.content.Intent')('android.intent.action.SEND')
+            intent.setType('text/plain')
+            intent.putExtra('android.intent.extra.TEXT',
+                'TL Split Screen feedback\nVersion: ' + __version__ + ' (experimental)\n\nDescribe the issue or suggestion:')
+            activity.startActivity(jclass('android.content.Intent').createChooser(
+                intent, self.tr('Куда отправить отзыв?', 'Choose where to send feedback')))
+        except Exception as error:
+            self.log('Feedback: ' + str(error))
+            BulletinHelper.show_error(self.tr('Не удалось открыть отправку отзыва', 'Could not open feedback sharing'))
 
     def check_updates(self, activity=None, silent=True, force=False):
         if self.update_check_running:
@@ -255,11 +274,12 @@ class TLSplitScreen(BasePlugin):
                 entries = data.get('plugins', []) if isinstance(data, dict) else []
                 latest = next((entry for entry in entries if entry.get('id') == __id__), None)
                 if latest is None or not latest.get('version'):
-                    raise ValueError('Plugin was not found in the GitHub catalog')
+                    raise ValueError('Plugin was not found in the catalog')
                 self.set_setting('last_update_check', int(time.time()))
                 self.update_check_running = False
                 if self.version_key(latest['version']) > self.version_key(__version__):
-                    run_on_ui_thread(lambda: self.show_update_available(str(latest['version']), activity))
+                    is_experimental = bool(latest.get('experimental') or (latest.get('metadata') or {}).get('__experimental__'))
+                    run_on_ui_thread(lambda: self.show_update_available(str(latest['version']), is_experimental, activity))
                 elif not silent:
                     run_on_ui_thread(lambda: BulletinHelper.show_info(self.tr('У вас последняя версия', 'You have the latest version')))
             except Exception as error:
@@ -279,7 +299,7 @@ class TLSplitScreen(BasePlugin):
             result.append(int(digits))
         return tuple(result)
 
-    def show_update_available(self, latest, activity=None):
+    def show_update_available(self, latest, experimental=False, activity=None):
         if activity is None:
             try:
                 fragment = get_last_fragment()
@@ -292,7 +312,7 @@ class TLSplitScreen(BasePlugin):
         builder = AlertDialogBuilder(activity)
         builder.set_title(self.tr('Доступно обновление', 'Update available'))
         note = TextView(activity)
-        note.setText(self.tr('TL Split Screen ' + latest + ' уже доступен в каталоге GitHub.', 'TL Split Screen ' + latest + ' is available in the GitHub catalog.'))
+        note.setText(self.tr('TL Split Screen ' + latest + (' · экспериментальная версия' if experimental else '') + ' уже доступен в каталоге.', 'TL Split Screen ' + latest + (' · experimental build' if experimental else '') + ' is now available in the catalog.'))
         note.setTextSize(15)
         note.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
         density = activity.getResources().getDisplayMetrics().density
@@ -444,6 +464,8 @@ class TLSplitScreen(BasePlugin):
         self.pane_container = None
         self.resize_callback = None
         self.new_divider = None
+        self.remove_pane_button = None
+        self.divider_drag_listener = None
         self.empty_panes = set()
         for layout in reversed(chats):
             try:
@@ -620,6 +642,7 @@ class TLSplitScreen(BasePlugin):
             panes.addView(holder, LinearLayout.LayoutParams(-1, -1))
             self.pane_dividers.append(divider)
             self.pane_holders.append(holder)
+            self.remove_pane_button.setVisibility(View.VISIBLE)
             self.pane_layouts.append(layout)
             self.pane_peers.append(peer)
             self.native_chats.append(layout)
@@ -629,14 +652,63 @@ class TLSplitScreen(BasePlugin):
             BulletinHelper.show_info(self.tr('Третий экран открыт в экспериментальном режиме', 'Third pane opened in experimental mode'))
         except Exception as error:
             try:
+                if holder in self.pane_holders:
+                    self.pane_holders.remove(holder)
+                    self.pane_layouts.pop()
+                    self.pane_peers.pop()
+                    if divider in self.pane_dividers:
+                        self.pane_dividers.remove(divider)
                 self.pane_container.removeView(divider)
                 self.pane_container.removeView(holder)
-            except Exception:
-                pass
+                if len(self.pane_peers) < 3 and self.remove_pane_button is not None:
+                    self.remove_pane_button.setVisibility(View.GONE)
+                if len(self.pane_peers) == 2 and self.pane_dividers and self.divider_drag_listener is not None:
+                    self.pane_dividers[0].setOnTouchListener(self.divider_drag_listener)
+                if self.resize_callback is not None:
+                    self.resize_callback()
+            except Exception as cleanup_error:
+                self.log('Third pane rollback: ' + str(cleanup_error))
             if layout is not None:
+                if layout in self.native_chats:
+                    self.native_chats.remove(layout)
                 self.release_native_layout(layout)
             self.log('Third pane: ' + str(error))
             BulletinHelper.show_error(self.tr('Не удалось открыть третий экран', 'Could not open the third pane'))
+
+    def remove_third_pane(self, token):
+        if token != self.generation or self.window is None:
+            return
+        if len(self.pane_peers) != 3:
+            BulletinHelper.show_info(self.tr('Третий экран не открыт', 'The third pane is not open'))
+            return
+        index = 2
+        holder = self.pane_holders[index]
+        layout = self.pane_layouts[index]
+        divider = self.pane_dividers[-1]
+        try:
+            if holder.getParent() is not None:
+                self.pane_container.removeView(holder)
+            if divider.getParent() is not None:
+                self.pane_container.removeView(divider)
+            self.release_native_layout(layout)
+            if layout in self.native_chats:
+                self.native_chats.remove(layout)
+            self.pane_holders.pop()
+            self.pane_layouts.pop()
+            self.pane_peers.pop()
+            self.pane_dividers.pop()
+            self.empty_panes.discard(index)
+            if self.remove_pane_button is not None:
+                self.remove_pane_button.setVisibility(View.GONE)
+            if self.pane_dividers and self.divider_drag_listener is not None:
+                self.pane_dividers[0].setOnTouchListener(self.divider_drag_listener)
+            if self.resize_callback is not None:
+                self.resize_callback()
+            self.start_monitor(token)
+            BulletinHelper.show_info(self.tr('Третий экран закрыт. Осталось два чата.', 'Third pane closed. Two chats remain.'))
+        except Exception as error:
+            self.log('Remove third pane: ' + str(error))
+            BulletinHelper.show_error(self.tr('Не удалось закрыть третий экран', 'Could not close the third pane'))
 
     def open(self, activity, account, first, second):
         if self.window is not None:
@@ -694,6 +766,10 @@ class TLSplitScreen(BasePlugin):
             switch.setContentDescription(self.tr('Расположение чатов','Switch layout'))
             reset = label(bar,'½',lambda: reset_split())
             reset.setContentDescription(self.tr('Равные размеры','Equal sizes'))
+            remove_pane = label(bar,'−',lambda:self.remove_third_pane(token))
+            remove_pane.setContentDescription(self.tr('Закрыть третий экран','Close third pane'))
+            remove_pane.setVisibility(View.GONE)
+            self.remove_pane_button = remove_pane
             info = label(bar,'ⓘ',lambda: self.about(activity))
             info.setTextSize(21)
             info.setContentDescription(self.tr('О плагине','About'))
@@ -760,7 +836,8 @@ class TLSplitScreen(BasePlugin):
                 panes.setOrientation(0 if panes.getOrientation()==1 else 1)
                 resize()
             if self.pane_dividers:
-                self.pane_dividers[0].setOnTouchListener(Drag(panes,ratio,resize,dp))
+                self.divider_drag_listener = Drag(panes,ratio,resize,dp)
+                self.pane_dividers[0].setOnTouchListener(self.divider_drag_listener)
             self.resize_callback = resize
             resize()
             dialog=Dialog(activity, 16973833)
@@ -843,4 +920,5 @@ class Drag(dynamic_proxy(View.OnTouchListener)):
             view.getParent().requestDisallowInterceptTouchEvent(False)
             return True
         return False
+
 
