@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T07:43:20.044829+00:00",
-  "commit": "d7054f2cc268ad6d83cac339d15a8ba462861ae9",
+  "generated_at": "2026-12-02T08:03:34.528318+00:00",
+  "commit": "8ca166b4ed08771d6b0ed852362aa87f2bd34dc5",
   "repository": "https://github.com/toolgool2021-coder/TL_Plugin",
   "plugins": [
     {
@@ -296,7 +296,7 @@
     {
       "id": "tl_quick_reply",
       "name": "TL Quick Reply",
-      "description": "Choose a saved reply with a gesture and insert it into the message field.",
+      "description": "Шесть ответов, которые можно выбрать жестом рядом с полем ввода. / Choose one of six saved replies with a gesture beside the message field.",
       "version": "1.0.0",
       "author": "@Toolgool",
       "min_version": "",
@@ -313,12 +313,12 @@
       },
       "path": "plugin/tl_quick_reply.plugin",
       "filename": "tl_quick_reply.plugin",
-      "commit": "d7054f2cc268ad6d83cac339d15a8ba462861ae9",
-      "date": "2026-12-02T13:43:11+06:00",
-      "message": "Rework TL Quick Reply native UI and gesture selection",
-      "size": 17613,
-      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/d7054f2cc268ad6d83cac339d15a8ba462861ae9/plugin/tl_quick_reply.plugin",
-      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/d7054f2cc268ad6d83cac339d15a8ba462861ae9/plugin/tl_quick_reply.plugin",
+      "commit": "8ca166b4ed08771d6b0ed852362aa87f2bd34dc5",
+      "date": "2026-12-02T14:03:19+06:00",
+      "message": "Rebuild TL Quick Reply and track GitHub plugin updates",
+      "size": 31315,
+      "download_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/8ca166b4ed08771d6b0ed852362aa87f2bd34dc5/plugin/tl_quick_reply.plugin",
+      "source_url": "https://raw.githubusercontent.com/toolgool2021-coder/TL_Plugin/8ca166b4ed08771d6b0ed852362aa87f2bd34dc5/plugin/tl_quick_reply.plugin",
       "current": true,
       "added_date": "2026-12-01T18:55:34+06:00",
       "history": [],
