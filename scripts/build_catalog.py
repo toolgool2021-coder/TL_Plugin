@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate a plugin catalog using literal AST metadata; plugin source is never executed."""
-import ast, datetime as dt, json, os, re, subprocess
+import ast, datetime as dt, json, re, subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]; PLUGINS=ROOT/'plugin'; OUT=ROOT/'data/catalog.json'
-REPO=os.getenv('GITHUB_REPOSITORY','toolgool2021-coder/TL_Plugin'); BASE=f'https://github.com/{REPO}'; RAW=f'https://raw.githubusercontent.com/{REPO}'; BRANCH=os.getenv('GITHUB_REF_NAME','main')
+
 def git(*args): return subprocess.check_output(['git',*args],cwd=ROOT,text=True,stderr=subprocess.DEVNULL).strip()
 COMMIT_INFO={}
 def commit_info(sha):
@@ -44,8 +44,7 @@ def snap(path,sha,current=False):
   requirement=txt(m.get('__app_version__'))
   match=re.match(r'^>=\s*(\d+(?:\.\d+)*)',requirement)
   minimum=match.group(1) if match else ''
- url=f'{RAW}/{sha}/{path}'
- return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':minimum,'max_version':txt(m.get('__max_version__')),'deprecated':truthy(m.get('__deprecated__')) or truthy(m.get('__status__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'commit':sha,'date':date,'message':notes or message,'size':len(src.encode()),'download_url':url,'source_url':url,'current':current}
+ return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':minimum,'max_version':txt(m.get('__max_version__')),'deprecated':truthy(m.get('__deprecated__')) or truthy(m.get('__status__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'date':date,'message':notes or message,'size':len(src.encode()),'current':current}
 def main():
  PLUGINS.mkdir(exist_ok=True); OUT.parent.mkdir(exist_ok=True); head=git('rev-parse','HEAD'); paths=sorted(p.relative_to(ROOT).as_posix() for p in PLUGINS.rglob('*.plugin') if p.is_file()); commits={}; invalid=[]; groups={}; valid_paths=set()
  for path in paths:
@@ -70,6 +69,6 @@ def main():
   versions=sorted(uniq.values(),key=lambda x:sem(x['version']),reverse=True); current=next((x for x in versions if x['current']),None)
   if current: result.append({**current,'added_date':min((x['date'] for x in items if x['date']),default=current['date']),'history':[x for x in versions if x is not current],'version_count':len(versions)})
  result.sort(key=lambda x:x['name'].casefold())
- data={'schema':1,'generated_at':dt.datetime.now(dt.timezone.utc).isoformat(),'commit':head,'repository':BASE,'plugins':result,'invalid':invalid}
+ data={'schema':1,'generated_at':dt.datetime.now(dt.timezone.utc).isoformat(),'plugins':result,'invalid':invalid}
  OUT.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8'); print(f'Generated {len(result)} plugins, {sum(x["version_count"] for x in result)} versions, {len(invalid)} invalid files')
 if __name__=='__main__':main()
