@@ -39,8 +39,13 @@ def snap(path,sha,current=False):
  date,message=commit_info(sha)
  cats=m.get('__category__'); cats=cats if isinstance(cats,(list,tuple)) else [cats]
  notes=next((txt(m[k]) for k in ('__changelog__','__changes__','__change_log__','__release_notes__','__notes__') if txt(m.get(k))), '')
+ minimum=txt(m.get('__min_version__'))
+ if not minimum:
+  requirement=txt(m.get('__app_version__'))
+  match=re.match(r'^>=\s*(\d+(?:\.\d+)*)',requirement)
+  minimum=match.group(1) if match else ''
  url=f'{RAW}/{sha}/{path}'
- return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':txt(m.get('__min_version__')),'max_version':txt(m.get('__max_version__')),'deprecated':truthy(m.get('__deprecated__')) or truthy(m.get('__status__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'commit':sha,'date':date,'message':notes or message,'size':len(src.encode()),'download_url':url,'source_url':url,'current':current}
+ return {'id':pid,'name':txt(m.get('__name__')) or pid,'description':txt(m.get('__description__')),'version':ver,'author':txt(m.get('__author__')),'min_version':minimum,'max_version':txt(m.get('__max_version__')),'deprecated':truthy(m.get('__deprecated__')) or truthy(m.get('__status__')),'categories':list(dict.fromkeys(txt(c) for c in cats if txt(c))) or ['Other'],'icon':txt(m.get('__icon__')),'metadata':{k:v for k,v in m.items() if k not in {'__id__','__name__','__description__','__version__','__author__','__min_version__','__category__','__icon__'}},'path':path,'filename':Path(path).name,'commit':sha,'date':date,'message':notes or message,'size':len(src.encode()),'download_url':url,'source_url':url,'current':current}
 def main():
  PLUGINS.mkdir(exist_ok=True); OUT.parent.mkdir(exist_ok=True); head=git('rev-parse','HEAD'); paths=sorted(p.relative_to(ROOT).as_posix() for p in PLUGINS.rglob('*.plugin') if p.is_file()); commits={}; invalid=[]; groups={}; valid_paths=set()
  for path in paths:
