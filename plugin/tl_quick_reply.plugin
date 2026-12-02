@@ -8,21 +8,22 @@ from client_utils import get_last_fragment
 from ui.settings import Header, EditText, Switch, Text
 from java import dynamic_proxy, jclass
 from android.view import View, MotionEvent, Gravity
-from android.widget import FrameLayout, LinearLayout, TextView, ScrollView, EditText as AndroidEdit
+from android.widget import FrameLayout, LinearLayout, TextView, ImageView, ScrollView, EditText as AndroidEdit
 from android.text import TextUtils
 from android.view.animation import DecelerateInterpolator, OvershootInterpolator
 from android.graphics.drawable import GradientDrawable
 from android.app import AlertDialog
 from android.content import DialogInterface
 from org.telegram.ui.ActionBar import Theme
+from org.telegram.messenger import LocaleController
 
 __id__ = 'tl_quick_reply'
 __name__ = 'TL Quick Reply'
-__description__ = 'Radial quick replies / Радиальное меню быстрых ответов'
+__description__ = 'Choose a saved reply with a gesture and insert it into the message field.'
 __author__ = '@Toolgool'
 __version__ = '1.0.0'
 __icon__ = "TLplugins/9"
-# Internal build 8
+# Internal build 11
 __app_version__ = '>=13.1.1'
 __sdk_version__ = '>=1.4.4.3'
 __category__ = ['chats', 'tools']
@@ -43,14 +44,17 @@ class Click(dynamic_proxy(DialogInterface.OnClickListener)):
 
 class QuickReply(BasePlugin):
     def ru(self):
-        return str(jclass('java.util.Locale').getDefault().getLanguage()) == 'ru'
+        try:
+            return str(LocaleController.getInstance().getCurrentLocale().getLanguage()) == 'ru'
+        except Exception:
+            return False
     def tr(self, ru, en):
         return ru if self.ru() else en
     def replies(self):
         defaults = self.tr(['Привет!', 'Спасибо!', 'Хорошо', 'Позже отвечу', 'Да', 'Нет'], ['Hi!', 'Thanks!', 'Okay', 'Reply later', 'Yes', 'No'])
         return [str(self.get_setting('reply_'+str(i), d)) for i,d in enumerate(defaults)]
     def create_settings(self):
-        return [Header(text='TL Quick Reply · 1.0.0'), Text(text=self.tr('Удерживайте молнию рядом со скрепкой и проведите к ответу.','Hold the lightning button beside the attachment icon and drag to a reply.')), Header(text=self.tr('Отправка и жесты','Sending & gestures')), Switch(key='send_now', text=self.tr('Отправлять сразу','Send immediately'), default=False), Switch(key='animations', text=self.tr('Плавные анимации','Smooth animations'), default=True), Switch(key='haptics', text=self.tr('Тактильный отклик','Haptic feedback'), default=True), Header(text=self.tr('Быстрые ответы','Quick replies'))] + [EditText(key='reply_'+str(i), hint=self.tr('Ответ','Reply')+' '+str(i+1), default=r, multiline=True, max_length=4096) for i,r in enumerate(self.replies())] + [Header(text=self.tr('О плагине','About')), Text(text='TL Quick Reply · 1.0.0'), Text(text='@Toolgool · @TLplugins'), Text(text='Toolgool.site'), Text(text='plugin.toolgool.site')]
+        return [Header(text='TL Quick Reply · 1.0.0'), Text(text=self.tr('Удерживайте кнопку ответа рядом со скрепкой и проведите к ответу.','Hold the reply button beside the attachment icon and drag to a reply.')), Header(text=self.tr('Отправка и жесты','Sending & gestures')), Switch(key='send_now', text=self.tr('Отправлять сразу','Send immediately'), default=False), Switch(key='animations', text=self.tr('Плавные анимации','Smooth animations'), default=True), Switch(key='haptics', text=self.tr('Тактильный отклик','Haptic feedback'), default=True), Header(text=self.tr('Быстрые ответы','Quick replies'))] + [EditText(key='reply_'+str(i), hint=self.tr('Ответ','Reply')+' '+str(i+1), default=r, multiline=True, max_length=4096) for i,r in enumerate(self.replies())] + [Header(text=self.tr('О плагине','About')), Text(text='TL Quick Reply · 1.0.0'), Text(text='@Toolgool · @TLplugins'), Text(text='Toolgool.site'), Text(text='plugin.toolgool.site')]
     def on_plugin_load(self):
         self.items = []
         self.overlay = None
@@ -100,17 +104,24 @@ class QuickReply(BasePlugin):
         view.animate().alpha(1).scaleX(1).scaleY(1).setStartDelay(delay).setDuration(230).setInterpolator(OvershootInterpolator(0.8)).start()
     def attach(self, fragment):
         if not self.active or fragment is None: return
+        if str(fragment.getClass().getName()) != 'org.telegram.ui.ChatActivity': return
         composer = self.field(fragment,'chatActivityEnterView')
         if composer is None: return
         attach = self.field(composer,'attachLayout')
         if attach is None: return
+        self.items = [(p,b) for p,b in self.items if b.getParent() is not None and p.isAttachedToWindow()]
         if any(x[0] == attach for x in self.items): return
         if not isinstance(attach, LinearLayout):
             raise ValueError('Unsupported attachment layout')
         ctx = attach.getContext()
         # Keep the stock attachment controls intact; extend their own row.
-        b = TextView(ctx); b.setText('⚡︎'); b.setTextSize(23); b.setGravity(Gravity.CENTER)
-        b.setTextColor(self.color('key_chat_messagePanelIcons'))
+        b = ImageView(ctx)
+        res = ctx.getResources().getIdentifier('msg_reply', 'drawable', ctx.getPackageName())
+        b.setImageResource(res or 17301580)
+        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE)
+        pad = self.dp(ctx, 12)
+        b.setPadding(pad,pad,pad,pad)
+        b.setColorFilter(self.color('key_chat_messagePanelIcons'))
         b.setContentDescription(self.tr('Быстрые ответы','Quick replies'))
         dp = lambda n:self.dp(ctx,n)
         b.setClickable(True)
@@ -121,7 +132,11 @@ class QuickReply(BasePlugin):
         if self.overlay is not None:
             host, panel = self.overlay
             self.overlay = None
+            panel.animate().cancel()
             host.removeView(panel)
+        self.cells = []
+        self.bounds = []
+        self.selected = -1
     def touch(self, fragment, composer, v, e):
         try:
             action = e.getActionMasked()
@@ -135,16 +150,16 @@ class QuickReply(BasePlugin):
                 index = self.select(e)
                 replies = getattr(self, "snapshot", [])
                 self.close()
-                if 0 <= index < len(replies) and replies[index].strip():
+                if self.active and v.isAttachedToWindow() and 0 <= index < len(replies) and replies[index].strip():
                     edit = composer.getEditField()
                     if edit is None: return True
                     existing = str(edit.getText())
                     if existing.strip():
-                        edit.append(' ' + replies[index])
+                        edit.append(('' if existing[-1:].isspace() else ' ') + replies[index])
                     else:
                         edit.setText(replies[index])
                         if self.get_setting('send_now',False): composer.sendMessage()
-            elif action == MotionEvent.ACTION_CANCEL:
+            elif action in (MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN):
                 self.close()
         except Exception as ex:
             self.close(); self.log(traceback.format_exc())
@@ -155,7 +170,8 @@ class QuickReply(BasePlugin):
                 pass
         finally:
             if action in (MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL):
-                v.getParent().requestDisallowInterceptTouchEvent(False)
+                parent = v.getParent()
+                if parent is not None: parent.requestDisallowInterceptTouchEvent(False)
         return True
     def open_ring(self, fragment, button):
         from java import jarray, jint
@@ -169,13 +185,13 @@ class QuickReply(BasePlugin):
         y = int(loc[1])-self.origin[1]+button.getHeight()/2
         width, height = host.getWidth(), host.getHeight()
         outer = int(min(dp(142), (width-dp(20))/2, (height-dp(64))/2))
-        if outer < dp(55): raise ValueError('Not enough space for quick replies')
+        if outer < dp(100): raise ValueError('Not enough space for quick replies')
         cx = max(outer+dp(10), min(width-outer-dp(10), x))
         cy = max(outer+dp(30), min(height-outer-dp(8), y-outer-dp(12)))
         self.center=(cx,cy); self.radius=outer; self.snapshot=self.replies(); self.selected=-1
         panel=FrameLayout(ctx); panel.setBackgroundColor(self.signed(0xA6000000)); panel.setClickable(False); panel.setFocusable(False)
         host.addView(panel,FrameLayout.LayoutParams(-1,-1)); self.overlay=(host,panel)
-        self.cells=[]; self.sectors=[]
+        self.cells=[]; self.bounds=[]
         accent=self.color('key_windowBackgroundWhiteBlueText'); surface=self.color('key_windowBackgroundWhite'); fg=self.color('key_windowBackgroundWhiteBlackText')
         # Native views avoid bitmap bridge incompatibilities.
         size=outer*2; inner=outer*.27
@@ -188,10 +204,10 @@ class QuickReply(BasePlugin):
         self.ring_surface=surface; self.ring_accent=accent
         self.stage='labels'
         for i,r in enumerate(self.snapshot):
-            angle=-math.pi/2+i*math.pi/3; rr=outer*.66
+            angle=-math.pi/2+i*math.pi/3; rr=outer*.72
             px=cx+rr*math.cos(angle); py=cy+rr*math.sin(angle)
             t=TextView(ctx); t.setGravity(Gravity.CENTER); t.setTextSize(12); t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END); t.setText(r); t.setTextColor(fg)
-            tw=int(outer*.65); th=dp(44); t.setBackground(self.bg(self.signed((int(fg)&0xffffff)|0x10000000),dp(18))); lp=FrameLayout.LayoutParams(tw,th); lp.leftMargin=int(px-tw/2); lp.topMargin=int(py-th/2); panel.addView(t,lp); self.cells.append(t)
+            tw=int(outer*.53); th=min(dp(40),int(outer*.32)); t.setBackground(self.bg(self.signed((int(fg)&0xffffff)|0x10000000),dp(18))); lp=FrameLayout.LayoutParams(tw,th); lp.leftMargin=int(px-tw/2); lp.topMargin=int(py-th/2); panel.addView(t,lp); self.cells.append(t); self.bounds.append((int(px-tw/2),int(py-th/2),tw,th))
         self.stage="center"
         center=TextView(ctx); center.setText('×'); center.setTextSize(25); center.setGravity(Gravity.CENTER); center.setTextColor(fg); center.setBackground(self.bg(surface,int(inner-dp(3))))
         d=int(2*(inner-dp(3))); lp=FrameLayout.LayoutParams(d,d); lp.leftMargin=int(cx-d/2); lp.topMargin=int(cy-d/2); panel.addView(center,lp)
@@ -204,16 +220,18 @@ class QuickReply(BasePlugin):
         self.stage="selection"
         if self.overlay is None:return -1
         x=e.getRawX()-self.origin[0]-self.center[0]; y=e.getRawY()-self.origin[1]-self.center[1]
-        distance=math.hypot(x,y); i=-1
-        if self.radius*.30 <= distance <= self.radius*1.12:
-            i=int(((math.degrees(math.atan2(y,x))+120)%360)//60)
+        i=-1
+        for k,(left,top,w,h) in enumerate(self.bounds):
+            if left <= x+self.center[0] <= left+w and top <= y+self.center[1] <= top+h and self.snapshot[k].strip():
+                i=k
+                break
         if i!=self.selected:
             for k,cell in enumerate(self.cells):
                 chosen=k==i
                 fg=self.color('key_windowBackgroundWhiteBlackText')
                 cell.setBackground(self.bg(self.ring_accent if chosen else self.signed((int(fg)&0xffffff)|0x10000000),self.dp(cell.getContext(),18)))
                 cell.setTextColor(self.color('key_windowBackgroundWhite') if chosen else fg)
-                cell.setScaleX(1.06 if chosen else 1.0); cell.setScaleY(1.06 if chosen else 1.0)
+                cell.setScaleX(1.0); cell.setScaleY(1.0)
             self.hint.setText(self.tr('Отпустите для выбора','Release to select') if i>=0 else self.tr('Потяните к ответу','Drag to a reply'))
             if i>=0 and self.get_setting('haptics',True):
                 try:self.cells[i].performHapticFeedback(4)
@@ -285,4 +303,5 @@ class QuickReply(BasePlugin):
                 try:parent.removeView(b)
                 except Exception as e:self.log(str(e))
             self.items.clear()
+            self.editor_builder = None
         run_on_ui_thread(clean)
