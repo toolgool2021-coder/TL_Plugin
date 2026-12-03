@@ -196,39 +196,35 @@ html[data-motion=light] .hero h1{animation-duration:.42s;filter:none}
 html[data-motion=light] .title-dot{animation-duration:.3s}
 @media(prefers-reduced-motion:reduce){.hero h1,.title-dot{animation:none;filter:none;transform:none}}\n
 
-/* Kinetic repair sequence for the catalog title. */
-.hero-word{display:flex;align-items:baseline;gap:0;width:max-content;max-width:100%;overflow:visible;perspective:700px}
-.word-stage{position:relative;display:inline-flex;align-items:baseline;white-space:nowrap}
-.hero-letter{position:relative;display:inline-block;color:#f4f4f2;transform-origin:50% 78%;animation:plugin-letter-repair 10.8s cubic-bezier(.18,.85,.24,1) infinite;animation-delay:calc(var(--letter-order)*.095s);will-change:transform,opacity,filter,text-shadow}
-.hero-letter::after{content:"";position:absolute;right:-.05em;top:.09em;width:.105em;height:.105em;background:#fff;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);opacity:0;transform:scale(.2);filter:drop-shadow(0 0 .12em #ff514a);animation:repair-spark 10.8s ease-out infinite;animation-delay:calc(var(--letter-order)*.095s);pointer-events:none}
-.repair-tool{position:absolute;z-index:2;left:-.45em;top:.34em;width:.29em;height:.29em;opacity:0;transform:rotate(-24deg) scale(.82);filter:drop-shadow(0 0 .08em #ff514a);animation:wrench-repair-pass 10.8s cubic-bezier(.2,.7,.25,1) infinite;pointer-events:none}
-.repair-tool svg{display:block;width:100%;height:100%;fill:#ff5a52;stroke:#ffd0cb;stroke-width:.65;stroke-linejoin:round}
-.repair-tool::after{content:"";position:absolute;left:-.48em;top:69%;width:.7em;height:1.5px;background:linear-gradient(90deg,transparent,#ff7b73,#ffd3cf);box-shadow:0 0 .1em #ff514a}
-.hero-word .title-dot{animation:plugin-dot-finish 10.8s ease-out infinite;animation-delay:.53s;transform-origin:50% 70%;will-change:transform,opacity,text-shadow}
-.hero-letter,.hero-letter::after,.repair-tool,.hero-word .title-dot{animation-fill-mode:both}
-@keyframes plugin-letter-repair{
-  0%,1.4%{opacity:.16;color:#a6a8ad;transform:translate3d(var(--scatter-x),.22em,-12px) rotateX(48deg) scale(.96);filter:blur(2px);text-shadow:none}
-  2.8%{opacity:1;color:#fff;transform:translate3d(0,0,0) rotateX(0) scale(1.025);filter:none;text-shadow:0 0 .16em #ff756b}
-  3.8%,84%{opacity:1;color:#f4f4f2;transform:translate3d(0,0,0) rotateX(0) scale(1);filter:none;text-shadow:none}
-  86%{opacity:.78;color:#c4c5c8;transform:translate3d(0,-.025em,-4px) rotateX(-8deg) scale(.99);filter:blur(.15px);text-shadow:none}
-  100%{opacity:.16;color:#a6a8ad;transform:translate3d(var(--scatter-x),.22em,-12px) rotateX(48deg) scale(.96);filter:blur(2px);text-shadow:none}
-}
-@keyframes wrench-repair-pass{
-  0%,1%{left:-.45em;opacity:0;transform:rotate(-24deg) scale(.82)}
-  2.4%{left:-.1em;opacity:1;transform:rotate(0) scale(1)}
-  10%{left:calc(100% - .25em);opacity:1;transform:rotate(7deg) scale(1)}
-  11.5%,100%{left:calc(100% + .35em);opacity:0;transform:rotate(18deg) scale(.86)}
-}
-@keyframes repair-spark{
-  0%,1.8%{opacity:0;transform:scale(.2) rotate(0)}
-  2.8%{opacity:1;transform:scale(1.3) rotate(45deg)}
-  4.2%,100%{opacity:0;transform:scale(.25) rotate(90deg)}
-}
-@keyframes plugin-dot-finish{
-  0%,1.5%{opacity:.22;transform:scale(.55);text-shadow:none}
-  2.8%{opacity:1;transform:scale(1.24);text-shadow:0 0 .35em #ff453a}
-  4%,84%{opacity:1;transform:scale(1);text-shadow:none}
-  88%,100%{opacity:.32;transform:scale(.82);text-shadow:none}
-}
-@media(max-width:600px){.repair-tool{top:.31em}}
-@media(prefers-reduced-motion:reduce){.hero-letter,.hero-letter::after,.repair-tool,.hero-word .title-dot{animation:none!important;will-change:auto}.hero-letter{opacity:1;color:#f4f4f2;transform:none;filter:none;text-shadow:none}.hero-letter::after,.repair-tool{display:none}.hero-word .title-dot{opacity:1;transform:none;text-shadow:none}}
+
+/* Animated programming scene built into the catalog title. */
+.hero-copy{position:relative;min-width:0;flex:1}
+.hero-word{display:block;width:min(520px,100%);max-width:100%;margin:17px 0 12px;overflow:visible;font-size:initial;line-height:1;letter-spacing:normal;animation:none;filter:none}
+.plugin-workshop{display:block;width:100%;max-width:520px;height:auto;overflow:visible}
+.hero-svg-word{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:92px;font-weight:750;letter-spacing:-7.5px;fill:#f4f4f2;transform-box:fill-box;transform-origin:0 100%;animation:word-complete 12s cubic-bezier(.18,.82,.25,1) infinite}
+.hero-svg-dot{fill:#ff453a}
+.console-label{fill:#9298a3;font:600 6px ui-monospace,SFMono-Regular,monospace;letter-spacing:.9px}
+.code-row{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:code-write 12s ease-in-out infinite}
+.code-red{stroke:#ff625a}.code-blue{stroke:#8c9ecc}.code-muted{stroke:#69717d}
+.code-row:nth-of-type(2){animation-delay:1.55s}.code-row:nth-of-type(3){animation-delay:1.7s}.code-row:nth-of-type(4){animation-delay:1.85s}.code-row:nth-of-type(5){animation-delay:2s}.code-row:nth-of-type(6){animation-delay:2.15s}.code-row:nth-of-type(7){animation-delay:2.3s}.code-row:nth-of-type(8){animation-delay:2.45s}.code-row:nth-of-type(9){animation-delay:2.6s}
+.scene-console{opacity:0;transform-box:fill-box;transform-origin:center;animation:console-open 12s cubic-bezier(.16,1,.3,1) infinite}
+.typing-caret{fill:#ff625a;opacity:0;animation:caret-blink 12s steps(1,end) infinite}
+.dev-hand{opacity:0;transform-box:view-box;animation:hand-presence 12s ease-in-out infinite}
+.hand-right{animation-delay:.12s}
+.plugin-module{opacity:0;transform-box:view-box;transform-origin:15px 15px;animation:module-presence 12s cubic-bezier(.2,.8,.2,1) infinite}
+.signal-link{opacity:0;stroke-dasharray:40;stroke-dashoffset:40;animation:signal-flow 12s ease-in-out infinite}
+.build-spark{fill:none;stroke:#fff;stroke-width:1.2;stroke-linecap:round;filter:url(#workshop-glow);opacity:0;transform-box:fill-box;transform-origin:center;animation:snap-flash 12s ease-out infinite}
+.spark-b{animation-delay:.1s}
+@keyframes console-open{0%,10%{opacity:0;transform:translateY(5px) scale(.97)}14%,73%{opacity:1;transform:translateY(0) scale(1)}79%,100%{opacity:0;transform:translateY(-3px) scale(.96)}}
+@keyframes code-write{0%,15%{stroke-dashoffset:1;opacity:.2}20%,73%{stroke-dashoffset:0;opacity:1}80%,100%{stroke-dashoffset:1;opacity:.2}}
+@keyframes caret-blink{0%,17%,21%,25%,29%,33%,37%,41%,45%,49%,53%,57%,61%,65%,69%,73%{opacity:1}19%,23%,27%,31%,35%,39%,43%,47%,51%,55%,59%,63%,67%,71%,75%,100%{opacity:0}}
+@keyframes hand-presence{0%,9%{opacity:0}13%,78%{opacity:1}86%,100%{opacity:0}}
+@keyframes module-presence{0%,50%{opacity:0;filter:blur(2px)}57%,79%{opacity:1;filter:blur(0)}86%,100%{opacity:0;filter:blur(1px)}}
+@keyframes signal-flow{0%,49%{opacity:0;stroke-dashoffset:40}59%,77%{opacity:.75;stroke-dashoffset:0}86%,100%{opacity:0;stroke-dashoffset:40}}
+@keyframes snap-flash{0%,70%{opacity:0;transform:scale(.4)}73%{opacity:1;transform:scale(1.2)}77%,100%{opacity:0;transform:scale(.4)}}
+@keyframes word-complete{0%,78%{filter:none;transform:scale(1)}82%{filter:drop-shadow(0 0 9px #ff453a75);transform:scale(1.015)}87%,100%{filter:none;transform:scale(1)}}
+@media(max-width:760px){.hero{min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:12px;padding-bottom:22px}.hero-copy{width:100%;flex:0 0 auto}.hero-word{width:100%;margin:12px 0 8px}.plugin-workshop{width:100%;max-width:520px}.hero-stats{justify-content:flex-end;gap:12px}}
+@media(max-width:390px){.hero-stats{gap:8px}.hero-stats strong{font-size:14px}.hero-stats span{font-size:6px}.hero .stat-rule{height:24px}}
+@media(prefers-reduced-motion:reduce){.scene-console,.code-row,.typing-caret,.dev-hand,.plugin-module,.signal-link,.build-spark,.hero-svg-word{animation:none!important;filter:none;transform:none}.scene-console{opacity:0}.code-row{stroke-dashoffset:0}.typing-caret,.dev-hand,.plugin-module,.signal-link,.build-spark{display:none}.hero-svg-word{fill:#f4f4f2}}
+html[data-motion=off] .scene-console,html[data-motion=off] .code-row,html[data-motion=off] .typing-caret,html[data-motion=off] .dev-hand,html[data-motion=off] .plugin-module,html[data-motion=off] .signal-link,html[data-motion=off] .build-spark,html[data-motion=off] .hero-svg-word{animation:none!important;filter:none;transform:none}
+html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-caret,html[data-motion=off] .dev-hand,html[data-motion=off] .plugin-module,html[data-motion=off] .signal-link,html[data-motion=off] .build-spark{display:none}
