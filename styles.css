@@ -392,3 +392,7 @@ html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-car
 }
 @keyframes grip-tap{from{opacity:.72}to{opacity:1}}
 @media(max-width:760px){.code-overlay{font-size:clamp(5px,1.38vw,6px)}}
+
+
+/* Give the line mask a definite layout box in Chromium and embedded webviews. */
+.code-overlay .code-line{width:100%;max-width:none}
