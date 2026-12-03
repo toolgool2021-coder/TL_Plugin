@@ -261,3 +261,14 @@ html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-car
 @media(prefers-reduced-motion:reduce){
  .dev-hand .hand-halo,.dev-hand circle:nth-of-type(3){animation:none!important}
 }
+
+
+/* Keep the makers present through the loop; only the code and module reset. */
+.scene-console{opacity:1;animation:none}
+.dev-hand{opacity:1;animation:none}
+.code-row{animation-name:code-write-v2}
+@keyframes code-write-v2{
+  0%,14%{stroke-dashoffset:1;opacity:.18}
+  20%,87%{stroke-dashoffset:0;opacity:1}
+  94%,100%{stroke-dashoffset:1;opacity:.18}
+}
