@@ -396,3 +396,8 @@ html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-car
 
 /* Give the line mask a definite layout box in Chromium and embedded webviews. */
 .code-overlay .code-line{width:100%;max-width:none}
+
+
+/* Keep code typography independent from the display headline tracking. */
+.code-overlay,.code-overlay .code-line{letter-spacing:0!important}
+.code-overlay .code-line{font-kerning:none;font-variant-ligatures:none}
