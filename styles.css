@@ -199,7 +199,7 @@ html[data-motion=light] .title-dot{animation-duration:.3s}
 .hero-word{display:flex;align-items:baseline;gap:0;width:max-content;max-width:100%;overflow:visible}
 .word-stage{position:relative;display:inline-flex;align-items:baseline;white-space:nowrap}
 .hero-letter{display:inline-block;color:#f4f4f2;transform-origin:55% 80%;animation:plugin-letter-fit 9.6s cubic-bezier(.18,.8,.25,1) infinite;animation-delay:calc(var(--letter-order)*.12s);will-change:transform,color,filter}
-.repair-tool{position:absolute;z-index:2;left:0;top:-.28em;width:.3em;height:.3em;opacity:0;transform:rotate(-24deg);filter:drop-shadow(0 0 5px #ff554c88);animation:wrench-repair-pass 9.6s ease-in-out infinite;pointer-events:none}
+ .repair-tool{position:absolute;z-index:2;left:0;top:.02em;width:.3em;height:.3em;opacity:0;transform:rotate(-24deg);filter:drop-shadow(0 0 5px #ff554c88);animation:wrench-repair-pass 9.6s ease-in-out infinite;pointer-events:none}
 .repair-tool svg{display:block;width:100%;height:100%;fill:#ff5a52;stroke:#ffb0a9;stroke-width:.65;stroke-linejoin:round}
 .repair-tool::after{content:"";position:absolute;left:-.5em;top:68%;width:.8em;height:1px;background:linear-gradient(90deg,transparent,#ff5a52c9,transparent);box-shadow:0 0 5px #ff514a88}
 .hero-word .title-dot{animation:plugin-dot-finish 9.6s ease-in-out infinite;transform-origin:50% 70%;will-change:transform,opacity,text-shadow}
@@ -222,5 +222,5 @@ html[data-motion=light] .title-dot{animation-duration:.3s}
   23%,85%{opacity:1;transform:scale(1);text-shadow:none}
   89%,100%{opacity:.45;transform:scale(.8);text-shadow:none}
 }
-@media(max-width:600px){.repair-tool{top:-.25em}}
+@media(max-width:600px){.repair-tool{top:.02em}}
 @media(prefers-reduced-motion:reduce){.hero-letter,.repair-tool,.hero-word .title-dot{animation:none!important;will-change:auto}.hero-letter{color:#f4f4f2;transform:none;filter:none;text-shadow:none}.repair-tool{display:none}.hero-word .title-dot{opacity:1;transform:none;text-shadow:none}}
