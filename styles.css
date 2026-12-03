@@ -317,3 +317,56 @@ html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-car
 @media(max-width:760px){
  .code-line{font-size:7px}
 }
+
+
+/* Crisp HTML code layered over the terminal glass. */
+.hero-word{position:relative}
+.code-overlay{
+ position:absolute;left:39.42%;top:16.47%;width:32.69%;height:26.5%;
+ z-index:3;overflow:visible;pointer-events:none;direction:ltr;
+ color:#cdd3de;font:clamp(5px,1.05vw,7px)/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+.code-overlay .code-line{
+ position:absolute;left:0;top:0;height:1.4em;max-width:100%;overflow:hidden;
+ white-space:nowrap;clip-path:inset(0 100% 0 0);opacity:.15;
+ font:inherit;line-height:1.4;
+ animation:real-code-type-v2 8s steps(30,end) infinite;
+}
+.code-overlay .line-two{left:4.1%;top:20%;animation-delay:.72s}
+.code-overlay .line-three{left:8.8%;top:40%;animation-delay:1.44s}
+.code-overlay .line-four{left:8.8%;top:60%;animation-delay:2.16s}
+.code-overlay .line-five{left:8.8%;top:80%;animation-delay:2.88s}
+.code-overlay .syn-key{color:#ff736b;font-weight:750}
+.code-overlay .syn-type{color:#c8d7ff}
+.code-overlay .syn-fn{color:#a9c5ff}
+.code-overlay .syn-self{color:#e4e8ef}
+.code-overlay .syn-number{color:#a8dfb4}
+.code-overlay .syn-bool{color:#edc789}
+.code-overlay .syn-punct{color:#9ca6b5}
+.code-overlay .typing-caret{
+ position:absolute;left:0;top:0;width:1px;height:1em;background:#ff625a;border-radius:1px;
+ fill:none;opacity:0;
+ animation:cursor-path-v2 8s linear infinite,caret-flicker-v2 .62s steps(1,end) infinite;
+}
+@keyframes real-code-type-v2{
+ 0%,10%{clip-path:inset(0 100% 0 0);opacity:.15}
+ 23%,82%{clip-path:inset(0 0 0 0);opacity:1}
+ 91%,100%{clip-path:inset(0 100% 0 0);opacity:.15}
+}
+@keyframes cursor-path-v2{
+ 0%{left:0;top:0}
+ 12%{left:73%;top:0}
+ 15%{left:4%;top:20%}
+ 27%{left:60%;top:20%}
+ 30%{left:9%;top:40%}
+ 42%{left:56%;top:40%}
+ 45%{left:9%;top:60%}
+ 57%{left:56%;top:60%}
+ 60%{left:9%;top:80%}
+ 72%,88%{left:77%;top:80%}
+ 100%{left:0;top:0}
+}
+@keyframes caret-flicker-v2{0%,48%{opacity:1}49%,100%{opacity:0}}
+@media(max-width:760px){
+ .code-overlay{font-size:clamp(5px,1.38vw,6px)}
+}
