@@ -228,3 +228,36 @@ html[data-motion=light] .title-dot{animation-duration:.3s}
 @media(prefers-reduced-motion:reduce){.scene-console,.code-row,.typing-caret,.dev-hand,.plugin-module,.signal-link,.build-spark,.hero-svg-word{animation:none!important;filter:none;transform:none}.scene-console{opacity:0}.code-row{stroke-dashoffset:0}.typing-caret,.dev-hand,.plugin-module,.signal-link,.build-spark{display:none}.hero-svg-word{fill:#f4f4f2}}
 html[data-motion=off] .scene-console,html[data-motion=off] .code-row,html[data-motion=off] .typing-caret,html[data-motion=off] .dev-hand,html[data-motion=off] .plugin-module,html[data-motion=off] .signal-link,html[data-motion=off] .build-spark,html[data-motion=off] .hero-svg-word{animation:none!important;filter:none;transform:none}
 html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-caret,html[data-motion=off] .dev-hand,html[data-motion=off] .plugin-module,html[data-motion=off] .signal-link,html[data-motion=off] .build-spark{display:none}
+
+
+/* Programming scene: larger hands, clearer code and a stronger finish. */
+.hero-copy{flex:0 1 600px}
+.hero-word{width:min(600px,100%)}
+.plugin-workshop{width:100%;max-width:600px}
+.hero-svg-word{font-weight:780;letter-spacing:-7px;animation-name:word-complete-v2}
+.scene-console rect:first-child{filter:drop-shadow(0 8px 16px #0008)}
+.code-row{stroke-width:2.3}
+.console-label{fill:#b4bac5;font-size:6.5px}
+.dev-hand .hand-halo{fill:none;stroke:#fff;stroke-opacity:.42;stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:hand-halo-breathe .78s ease-in-out infinite alternate}
+.dev-hand circle:nth-of-type(2){filter:drop-shadow(0 0 6px #ffffff88)}
+.dev-hand circle:nth-of-type(3){transform-box:fill-box;transform-origin:center;animation:hand-contact .38s cubic-bezier(.2,.8,.3,1) infinite alternate}
+.hand-right .hand-halo{animation-delay:.21s}
+.hand-right circle:nth-of-type(3){animation-delay:.14s}
+.signal-link{stroke-width:2.1;filter:drop-shadow(0 0 4px #ff453a88)}
+.build-spark{stroke-width:1.8}
+@keyframes hand-halo-breathe{from{opacity:.3;transform:scale(.86)}to{opacity:1;transform:scale(1.12)}}
+@keyframes hand-contact{from{transform:scale(.72)}to{transform:scale(1.24)}}
+@keyframes word-complete-v2{
+  0%,78%{filter:none;transform:scale(1)}
+  81%{filter:drop-shadow(0 0 13px #ff453ab8);transform:scale(1.045) rotate(-.5deg)}
+  84%{filter:drop-shadow(0 0 5px #ff453a80);transform:scale(.99) rotate(.25deg)}
+  88%,100%{filter:none;transform:scale(1)}
+}
+@media(max-width:760px){
+ .hero-copy{width:100%;flex:0 0 auto}
+ .hero-word{width:100%}
+ .plugin-workshop{width:100%;max-width:600px}
+}
+@media(prefers-reduced-motion:reduce){
+ .dev-hand .hand-halo,.dev-hand circle:nth-of-type(3){animation:none!important}
+}
