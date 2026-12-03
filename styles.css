@@ -370,3 +370,25 @@ html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-car
 @media(max-width:760px){
  .code-overlay{font-size:clamp(5px,1.38vw,6px)}
 }
+
+
+/* Final fit pass for the source overlay and line-following caret. */
+.code-overlay{height:28.5%;font-size:clamp(5px,1.2vw,8px)}
+.code-overlay .code-line{width:max-content;max-width:100%}
+.code-overlay .typing-caret{animation:cursor-path-v3 8s linear infinite,caret-flicker-v2 .56s steps(1,end) infinite}
+.gripper{animation:grip-tap .32s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+@keyframes cursor-path-v3{
+ 0%{left:0;top:0}
+ 12%{left:80%;top:0}
+ 15%{left:4%;top:20%}
+ 27%{left:66%;top:20%}
+ 30%{left:9%;top:40%}
+ 42%{left:64%;top:40%}
+ 45%{left:9%;top:60%}
+ 57%{left:64%;top:60%}
+ 60%{left:9%;top:80%}
+ 72%,88%{left:86%;top:80%}
+ 100%{left:0;top:0}
+}
+@keyframes grip-tap{from{opacity:.72}to{opacity:1}}
+@media(max-width:760px){.code-overlay{font-size:clamp(5px,1.38vw,6px)}}
