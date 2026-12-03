@@ -272,3 +272,48 @@ html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-car
   20%,87%{stroke-dashoffset:0;opacity:1}
   94%,100%{stroke-dashoffset:1;opacity:.18}
 }
+
+
+/* Real Split Screen source preview and fast, deliberate cursor work. */
+.scene-console{opacity:1;animation:none}
+.code-line{
+ fill:#cdd3de;
+ font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+ font-size:6.3px;
+ font-weight:550;
+ clip-path:inset(0 100% 0 0);
+ opacity:.18;
+ animation:real-code-type 8s steps(28,end) infinite;
+}
+.line-two{animation-delay:.9s}
+.line-three{animation-delay:1.8s}
+.line-four{animation-delay:2.7s}
+.line-five{animation-delay:3.6s}
+.syn-key{fill:#ff736b;font-weight:750}
+.syn-type{fill:#c8d7ff}
+.syn-fn{fill:#a9c5ff}
+.syn-self{fill:#e4e8ef}
+.syn-number{fill:#a8dfb4}
+.syn-bool{fill:#edc789}
+.syn-punct{fill:#9ca6b5}
+.typing-caret{fill:#ff625a;opacity:1;animation:cursor-blink-v2 .62s steps(1,end) infinite}
+.gripper{stroke-width:2.5;filter:drop-shadow(0 0 2px #fff8)}
+.gripper-tip{filter:drop-shadow(0 0 2px #ff453a)}
+.hero-svg-word{animation-duration:8s}
+.plugin-module{animation:module-presence-v2 8s cubic-bezier(.2,.8,.2,1) infinite}
+.signal-link{animation-duration:8s}
+.build-spark{animation-duration:8s}
+@keyframes real-code-type{
+  0%,10%{clip-path:inset(0 100% 0 0);opacity:.15}
+  23%,82%{clip-path:inset(0 0 0 0);opacity:1}
+  91%,100%{clip-path:inset(0 100% 0 0);opacity:.15}
+}
+@keyframes cursor-blink-v2{0%,48%{opacity:1}49%,100%{opacity:0}}
+@keyframes module-presence-v2{
+  0%,43%{opacity:0;filter:blur(2px)}
+  49%,84%{opacity:1;filter:blur(0)}
+  91%,100%{opacity:0;filter:blur(1px)}
+}
+@media(max-width:760px){
+ .code-line{font-size:7px}
+}
