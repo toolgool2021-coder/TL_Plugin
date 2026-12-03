@@ -194,7 +194,8 @@ button.status-tile{cursor:pointer}.status-tile::after{position:absolute;right:-2
 @keyframes hero-dot-pop{from{opacity:0;transform:scale(.45)}70%{opacity:1;transform:scale(1.22)}to{opacity:1;transform:scale(1)}}
 html[data-motion=light] .hero h1{animation-duration:.42s;filter:none}
 html[data-motion=light] .title-dot{animation-duration:.3s}
-@media(prefers-reduced-motion:reduce){.hero h1,.title-dot{animation:none;filter:none;transform:none}}\n
+@media(prefers-reduced-motion:reduce){.hero h1,.title-dot{animation:none;filter:none;transform:none}}
+
 
 
 /* Animated programming scene built into the catalog title. */
@@ -401,3 +402,37 @@ html[data-motion=off] .scene-console{opacity:0}html[data-motion=off] .typing-car
 /* Keep code typography independent from the display headline tracking. */
 .code-overlay,.code-overlay .code-line{letter-spacing:0!important}
 .code-overlay .code-line{font-kerning:none;font-variant-ligatures:none}
+
+
+/* Precision pass: visible typing, real caret positions and working claw hands. */
+.code-overlay{top:16.47%;height:28.5%;font-size:clamp(5px,1.2vw,8px)}
+.code-overlay .code-line{width:max-content!important;max-width:none;overflow:visible}
+.code-overlay .typing-caret{display:none!important}
+.code-caret{display:inline-block;width:1px;height:.95em;margin-left:1px;vertical-align:-.08em;background:#ff625a;box-shadow:0 0 4px #ff625a;opacity:0}
+.code-overlay .line-one .code-caret{animation:caret-line-one 8s steps(1,end) infinite}
+.code-overlay .line-two .code-caret{animation:caret-line-two 8s steps(1,end) infinite}
+.code-overlay .line-three .code-caret{animation:caret-line-three 8s steps(1,end) infinite}
+.code-overlay .line-four .code-caret{animation:caret-line-four 8s steps(1,end) infinite}
+.code-overlay .line-five .code-caret{animation:caret-line-five 8s steps(1,end) infinite}
+@keyframes caret-line-one{0%,22%,24%,26%,28%,100%{opacity:0}23%,25%,27%{opacity:1}}
+@keyframes caret-line-two{0%,31%,33%,35%,37%,100%{opacity:0}32%,34%,36%{opacity:1}}
+@keyframes caret-line-three{0%,40%,42%,44%,46%,100%{opacity:0}41%,43%,45%{opacity:1}}
+@keyframes caret-line-four{0%,49%,51%,53%,55%,100%{opacity:0}50%,52%,54%{opacity:1}}
+@keyframes caret-line-five{0%,58%,61%,64%,67%,70%,73%,76%,100%{opacity:0}59%,62%,65%,68%,71%,74%{opacity:1}}
+.key-strip{opacity:0;animation:key-strip-in 8s ease-out infinite}
+.keycap{stroke:#596170;stroke-width:.45;transform-box:fill-box;transform-origin:center bottom}
+.key-a,.key-h{animation:key-tap-one 8s steps(1,end) infinite}
+.key-c,.key-g{animation:key-tap-two 8s steps(1,end) infinite}
+.key-d,.key-f{animation:key-tap-three 8s steps(1,end) infinite}
+@keyframes key-strip-in{0%,12%{opacity:0}18%,80%{opacity:1}90%,100%{opacity:0}}
+@keyframes key-tap-one{0%,18%,20%,100%{transform:scaleY(1);fill:#343a45}19%{transform:scaleY(.62);fill:#ff7169}}
+@keyframes key-tap-two{0%,29%,31%,100%{transform:scaleY(1);fill:#343a45}30%{transform:scaleY(.62);fill:#ff7169}}
+@keyframes key-tap-three{0%,43%,45%,100%{transform:scaleY(1);fill:#343a45}44%{transform:scaleY(.62);fill:#ff7169}}
+.dev-hand{filter:drop-shadow(0 3px 5px #0009)}
+.dev-hand .hand-halo{stroke:#f7f8fb;stroke-opacity:.58}
+.gripper{stroke-width:2.7;stroke-linecap:round;filter:drop-shadow(0 0 2px #fff9);animation:grip-close .28s cubic-bezier(.2,.7,.3,1) infinite alternate}
+.gripper-tip{r:1.35}
+@keyframes grip-close{from{stroke-width:2.2;opacity:.78}to{stroke-width:3.1;opacity:1}}
+@media(prefers-reduced-motion:reduce){.code-overlay .code-line{animation:none;clip-path:none;opacity:1}.code-caret,.typing-caret,.key-strip,.dev-hand,.plugin-module,.signal-link,.build-spark{display:none!important}.keycap{animation:none!important}}
+html[data-motion=off] .code-overlay .code-line{animation:none;clip-path:none;opacity:1}
+html[data-motion=off] .code-caret,html[data-motion=off] .key-strip{display:none!important}
