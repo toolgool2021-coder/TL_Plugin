@@ -204,7 +204,8 @@ html[data-motion=light] .title-dot{animation-duration:.3s}
 .repair-tool{position:absolute;z-index:2;left:-.45em;top:.34em;width:.29em;height:.29em;opacity:0;transform:rotate(-24deg) scale(.82);filter:drop-shadow(0 0 .08em #ff514a);animation:wrench-repair-pass 10.8s cubic-bezier(.2,.7,.25,1) infinite;pointer-events:none}
 .repair-tool svg{display:block;width:100%;height:100%;fill:#ff5a52;stroke:#ffd0cb;stroke-width:.65;stroke-linejoin:round}
 .repair-tool::after{content:"";position:absolute;left:-.48em;top:69%;width:.7em;height:1.5px;background:linear-gradient(90deg,transparent,#ff7b73,#ffd3cf);box-shadow:0 0 .1em #ff514a}
-.hero-word .title-dot{animation:plugin-dot-finish 10.8s ease-out infinite;animation-delay:.53s;transform-origin:50% 70%;will-change:transform,opacity,text-shadow}\n.hero-letter,.hero-letter::after,.repair-tool,.hero-word .title-dot{animation-fill-mode:both}
+.hero-word .title-dot{animation:plugin-dot-finish 10.8s ease-out infinite;animation-delay:.53s;transform-origin:50% 70%;will-change:transform,opacity,text-shadow}
+.hero-letter,.hero-letter::after,.repair-tool,.hero-word .title-dot{animation-fill-mode:both}
 @keyframes plugin-letter-repair{
   0%,1.4%{opacity:.16;color:#a6a8ad;transform:translate3d(var(--scatter-x),.22em,-12px) rotateX(48deg) scale(.96);filter:blur(2px);text-shadow:none}
   2.8%{opacity:1;color:#fff;transform:translate3d(0,0,0) rotateX(0) scale(1.025);filter:none;text-shadow:0 0 .16em #ff756b}
