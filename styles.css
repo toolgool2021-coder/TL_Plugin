@@ -211,10 +211,10 @@ html[data-motion=light] .title-dot{animation-duration:.3s}
   100%{color:#888986;transform:translate(var(--scatter-x),var(--scatter-y)) rotate(var(--scatter-tilt)) scale(.94);filter:blur(.25px);text-shadow:none}
 }
 @keyframes wrench-repair-pass{
-  0%,9%{opacity:0;transform:translateX(-1.35em) rotate(-24deg)}
-  11%{opacity:1;transform:translateX(-.02em) rotate(0)}
-  21%{opacity:1;transform:translateX(calc(100% - .25em)) rotate(18deg)}
-  23%,100%{opacity:0;transform:translateX(calc(100% + .8em)) rotate(32deg)}
+  0%,9%{left:-.55em;opacity:0;transform:rotate(-24deg)}
+  11%{left:0;opacity:1;transform:rotate(0)}
+  21%{left:calc(100% - .3em);opacity:1;transform:rotate(18deg)}
+  23%,100%{left:calc(100% + .55em);opacity:0;transform:rotate(32deg)}
 }
 @keyframes plugin-dot-finish{
   0%,17%{opacity:.18;transform:scale(.45);text-shadow:none}
