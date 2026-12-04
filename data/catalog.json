@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-04T02:34:51.939880+00:00",
+  "generated_at": "2026-12-04T02:49:42.517902+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -285,15 +285,15 @@
       ],
       "icon": "TLplugins/9",
       "metadata": {
-        "__changelog__": "1.0.0: Fixed the reply button so it stays beside the attachment control. / 1.0.0: Исправлено отображение кнопки ответа рядом со скрепкой.",
+        "__changelog__": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3"
       },
       "path": "plugin/tl_quick_reply.plugin",
       "filename": "tl_quick_reply.plugin",
-      "date": "2026-12-04T08:34:38+06:00",
-      "message": "1.0.0: Fixed the reply button so it stays beside the attachment control. / 1.0.0: Исправлено отображение кнопки ответа рядом со скрепкой.",
-      "size": 36462,
+      "date": "2026-12-04T08:49:33+06:00",
+      "message": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
+      "size": 35930,
       "current": true,
       "added_date": "2026-12-01T18:55:34+06:00",
       "history": [],
