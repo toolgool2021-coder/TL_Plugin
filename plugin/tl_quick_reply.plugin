@@ -21,6 +21,7 @@ __name__ = "TL Quick Reply"
 __description__ = "Шесть ответов, которые можно выбрать жестом рядом с полем ввода. / Choose one of six saved replies with a gesture beside the message field."
 __author__ = "@Toolgool"
 __version__ = "1.0.0"
+__changelog__ = "1.0.0: Fixed the reply button so it stays beside the attachment control. / 1.0.0: Исправлено отображение кнопки ответа рядом со скрепкой."
 __icon__ = "TLplugins/9"
 __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.4.3"
@@ -208,6 +209,20 @@ class QuickReplyPlugin(BasePlugin):
     def color(self, key):
         return int(Theme.getColor(getattr(Theme, key)))
 
+    def button_index(self, attach_layout, existing_button=None):
+        child_count = int(attach_layout.getChildCount())
+        if existing_button is not None:
+            try:
+                if existing_button.getParent() == attach_layout:
+                    child_count -= 1
+            except Exception:
+                pass
+        try:
+            is_rtl = int(attach_layout.getLayoutDirection()) == 1
+        except Exception:
+            is_rtl = False
+        return 0 if is_rtl else max(0, child_count)
+
     def rounded(self, fill, radius, stroke=None, stroke_width=0):
         shape = GradientDrawable()
         shape.setColor(self.signed(fill))
@@ -245,6 +260,13 @@ class QuickReplyPlugin(BasePlugin):
                         attach_layout.removeView(child)
 
             if existing_button is not None:
+                desired_index = self.button_index(attach_layout, existing_button)
+                if int(attach_layout.indexOfChild(existing_button)) != desired_index:
+                    layout_params = existing_button.getLayoutParams()
+                    attach_layout.removeView(existing_button)
+                    attach_layout.addView(
+                        existing_button, self.button_index(attach_layout), layout_params
+                    )
                 listener = TouchListener(
                     lambda view, event: self.on_touch(fragment, composer, view, event)
                 )
@@ -254,21 +276,36 @@ class QuickReplyPlugin(BasePlugin):
                 return True
 
             context = attach_layout.getContext()
-            button = ImageView(context)
-            button.setTag(self.button_tag)
-            button.setScaleType(ImageView.ScaleType.CENTER_INSIDE)
-            padding = self.dp(context, 10)
-            button.setPadding(padding, padding, padding, padding)
-            drawable_id = context.getResources().getIdentifier(
-                "msg_reply", "drawable", context.getPackageName()
+            resources = context.getResources()
+            icon_color = self.color("key_glass_defaultIcon")
+            drawable_id = resources.getIdentifier(
+                "msg_edit", "drawable", context.getPackageName()
             )
             if not drawable_id:
-                drawable_id = context.getResources().getIdentifier(
+                drawable_id = resources.getIdentifier(
+                    "msg_reply", "drawable", context.getPackageName()
+                )
+            if not drawable_id:
+                drawable_id = resources.getIdentifier(
                     "ic_menu_edit", "drawable", "android"
                 )
+
             if drawable_id:
+                button = ImageView(context)
                 button.setImageResource(drawable_id)
-            button.setColorFilter(self.color("key_chat_messagePanelIcons"))
+                button.setScaleType(ImageView.ScaleType.CENTER_INSIDE)
+                button.setColorFilter(icon_color)
+            else:
+                # Keep a visible edit affordance even if the app icon pack has no resource.
+                button = TextView(context)
+                button.setText("✎")
+                button.setTextSize(22)
+                button.setTextColor(icon_color)
+                button.setGravity(Gravity.CENTER)
+
+            button.setTag(self.button_tag)
+            padding = self.dp(context, 10)
+            button.setPadding(padding, padding, padding, padding)
             button.setContentDescription(self.tr("Быстрые ответы", "Quick replies"))
             button.setFocusable(True)
             button.setClickable(True)
@@ -277,7 +314,8 @@ class QuickReplyPlugin(BasePlugin):
             )
             button.setOnTouchListener(listener)
             attach_layout.addView(
-                button, 0, LinearLayout.LayoutParams(self.dp(context, 44), self.dp(context, 48))
+                button, self.button_index(attach_layout),
+                LinearLayout.LayoutParams(self.dp(context, 44), self.dp(context, 48))
             )
             self.buttons.append((attach_layout, button, listener))
             self.prune_buttons()
