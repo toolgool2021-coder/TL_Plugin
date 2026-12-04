@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T16:01:44.817986+00:00",
+  "generated_at": "2026-12-04T02:34:51.939880+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -285,14 +285,15 @@
       ],
       "icon": "TLplugins/9",
       "metadata": {
+        "__changelog__": "1.0.0: Fixed the reply button so it stays beside the attachment control. / 1.0.0: Исправлено отображение кнопки ответа рядом со скрепкой.",
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3"
       },
       "path": "plugin/tl_quick_reply.plugin",
       "filename": "tl_quick_reply.plugin",
-      "date": "2026-12-02T14:27:09+06:00",
-      "message": "Harden quick reply lifecycle hook recovery",
-      "size": 34672,
+      "date": "2026-12-04T08:34:38+06:00",
+      "message": "1.0.0: Fixed the reply button so it stays beside the attachment control. / 1.0.0: Исправлено отображение кнопки ответа рядом со скрепкой.",
+      "size": 36462,
       "current": true,
       "added_date": "2026-12-01T18:55:34+06:00",
       "history": [],
@@ -320,9 +321,9 @@
       },
       "path": "plugin/tl_split_screen.plugin",
       "filename": "tl_split_screen.plugin",
-      "date": "2026-12-02T21:56:58+06:00",
+      "date": "2026-12-02T22:25:35+06:00",
       "message": "1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.",
-      "size": 45478,
+      "size": 45387,
       "current": true,
       "added_date": "2026-12-01T17:47:35+06:00",
       "history": [
