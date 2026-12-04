@@ -21,7 +21,7 @@ __name__ = "TL Quick Reply"
 __description__ = "Шесть ответов, которые можно выбрать жестом рядом с полем ввода. / Choose one of six saved replies with a gesture beside the message field."
 __author__ = "@Toolgool"
 __version__ = "1.0.0"
-__changelog__ = "1.0.0: Fixed the reply button so it stays beside the attachment control. / 1.0.0: Исправлено отображение кнопки ответа рядом со скрепкой."
+__changelog__ = "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат."
 __icon__ = "TLplugins/9"
 __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.4.3"
@@ -186,7 +186,7 @@ class QuickReplyPlugin(BasePlugin):
     def schedule_attach(self, fragment):
         # ChatActivity creates/rebuilds its composer around lifecycle callbacks.
         # Retry after layout construction so the button is attached to the live row.
-        for delay in (0, 180, 520, 1100):
+        for delay in (0, 180, 520, 1100, 2200, 4000):
             run_on_ui_thread(lambda current=fragment: self.attach(current), delay)
 
     def attach_current(self):
@@ -208,20 +208,6 @@ class QuickReplyPlugin(BasePlugin):
 
     def color(self, key):
         return int(Theme.getColor(getattr(Theme, key)))
-
-    def button_index(self, attach_layout, existing_button=None):
-        child_count = int(attach_layout.getChildCount())
-        if existing_button is not None:
-            try:
-                if existing_button.getParent() == attach_layout:
-                    child_count -= 1
-            except Exception:
-                pass
-        try:
-            is_rtl = int(attach_layout.getLayoutDirection()) == 1
-        except Exception:
-            is_rtl = False
-        return 0 if is_rtl else max(0, child_count)
 
     def rounded(self, fill, radius, stroke=None, stroke_width=0):
         shape = GradientDrawable()
@@ -260,13 +246,11 @@ class QuickReplyPlugin(BasePlugin):
                         attach_layout.removeView(child)
 
             if existing_button is not None:
-                desired_index = self.button_index(attach_layout, existing_button)
-                if int(attach_layout.indexOfChild(existing_button)) != desired_index:
+                # Keep the control at the original stable edge of the native row.
+                if int(attach_layout.indexOfChild(existing_button)) != 0:
                     layout_params = existing_button.getLayoutParams()
                     attach_layout.removeView(existing_button)
-                    attach_layout.addView(
-                        existing_button, self.button_index(attach_layout), layout_params
-                    )
+                    attach_layout.addView(existing_button, 0, layout_params)
                 listener = TouchListener(
                     lambda view, event: self.on_touch(fragment, composer, view, event)
                 )
@@ -314,7 +298,7 @@ class QuickReplyPlugin(BasePlugin):
             )
             button.setOnTouchListener(listener)
             attach_layout.addView(
-                button, self.button_index(attach_layout),
+                button, 0,
                 LinearLayout.LayoutParams(self.dp(context, 44), self.dp(context, 48))
             )
             self.buttons.append((attach_layout, button, listener))
