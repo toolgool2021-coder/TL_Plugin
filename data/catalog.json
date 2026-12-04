@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-04T02:49:42.517902+00:00",
+  "generated_at": "2026-12-04T02:44:00.000Z",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -291,7 +291,7 @@
       },
       "path": "plugin/tl_quick_reply.plugin",
       "filename": "tl_quick_reply.plugin",
-      "date": "2026-12-04T08:49:33+06:00",
+      "date": "2026-12-04T08:44:00+06:00",
       "message": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
       "size": 35930,
       "current": true,
