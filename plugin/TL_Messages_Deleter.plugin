@@ -1,0 +1,214 @@
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from android_utils import run_on_ui_thread, log
+import client_utils as cu
+from ui.alert import AlertDialogBuilder
+from ui.bulletin import BulletinHelper
+from org.telegram.tgnet import TLRPC
+from java.lang import Integer
+
+__id__ = 'TLMDDeleter'
+__name__ = 'TL Messages Deleter'
+__author__ = '@Toolgool'
+__version__ = '1.0.0'
+__min_version__ = '13.1.1'
+__icon__ = 'TLplugins/10'
+__description__ = 'Удаление собственных сообщений с выбором периода, предварительным подсчётом и остановкой.'
+
+class TLMessagesDeleter(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        self.job = None
+
+    def on_plugin_load(self):
+        self.add_menu_item(MenuItemData(menu_type=MenuItemType.CHAT_ACTION_MENU,
+            text='Удалить свои сообщения', icon='msg_delete_solar', on_click=self.open_menu))
+
+    def on_plugin_unload(self):
+        if self.job:
+            self.stop(self.job)
+
+    def open_menu(self, context):
+        try:
+            if self.job:
+                BulletinHelper.show_info('Операция уже выполняется')
+                return
+            f = cu.get_last_fragment()
+            activity = f.getParentActivity()
+            did = int(context.get('dialog_id') or 0)
+            if not did or not activity or int(f.getDialogId()) != did:
+                raise ValueError('Не удалось определить чат')
+            account = int(f.getCurrentAccount())
+            b = AlertDialogBuilder(activity)
+            b.set_title('TL Messages Deleter')
+            periods = [1, 7, 30, 90, 0]
+            def choose(dialog, index):
+                dialog.dismiss()
+                self.start(activity, account, did, periods[index])
+            b.set_items(['Последние 24 часа', 'Последние 7 дней', 'Последние 30 дней', 'Последние 90 дней', 'За всё время'], choose)
+            b.set_negative_button('Отмена', lambda d,w: d.dismiss())
+            b.show()
+        except Exception as e:
+            BulletinHelper.show_error(str(e))
+
+    def start(self, activity, account, did, days):
+        if self.job: return
+        j = None
+        try:
+            mc = cu.get_messages_controller(account)
+            user = cu.get_user_config(account).getCurrentUser()
+            peer = mc.getInputPeer(did)
+            if not user or not peer or isinstance(peer, TLRPC.TL_inputPeerEmpty):
+                raise ValueError('Этот чат не поддерживается')
+            now = cu.get_connections_manager(account).getCurrentTime()
+            j = dict(activity=activity, account=account, did=did, peer=peer,
+                     sender=mc.getInputPeer(user), uid=int(user.id), before=now+1,
+                     after=now-days*86400 if days else 0, ids=set(), offset=0,
+                     confirmed=0, pending=False, stopped=False, dialog=None)
+            self.job = j
+            self.progress(j, 'Поиск сообщений', 'Найдено: 0', False)
+            self.search(j)
+        except Exception as e:
+            if j is not None: self.finish(j, str(e), True)
+            else: BulletinHelper.show_error(str(e))
+
+    def progress(self, j, title, message, determinate):
+        b = AlertDialogBuilder(j['activity'], AlertDialogBuilder.ALERT_TYPE_LOADING if determinate else AlertDialogBuilder.ALERT_TYPE_SPINNER)
+        b.set_title(title)
+        b.set_message(message)
+        b.set_negative_button('Остановить', lambda d,w: self.stop(j))
+        b.show()
+        b.set_cancelable(False)
+        j['dialog'] = b
+
+    def close(self, j):
+        b = j.get('dialog')
+        j['dialog'] = None
+        if b:
+            try: b.dismiss()
+            except Exception: pass
+
+    def finish(self, j, message, error=False):
+        if self.job is not j: return
+        self.job = None
+        self.close(j)
+        (BulletinHelper.show_error if error else BulletinHelper.show_info)(message)
+
+    def stop(self, j):
+        if self.job is not j: return
+        j['stopped'] = True
+        if j['pending']:
+            self.close(j)
+            BulletinHelper.show_info('Остановка после ответа на текущий запрос')
+        else:
+            self.finish(j, 'Остановлено. Подтверждено сервером: %d' % j['confirmed'])
+
+    def request(self, j, req, handler):
+        def callback(response, error):
+            def ui():
+                if self.job is not j: return
+                try: handler(response, error)
+                except Exception as e: self.finish(j, str(e), True)
+            run_on_ui_thread(ui)
+        cu.send_request(req, callback, account=j['account'])
+
+    def search(self, j):
+        if self.job is not j or j['stopped']: return
+        try:
+            req = TLRPC.TL_messages_search()
+            req.peer = j['peer']; req.q = ''; req.limit = 100
+            req.from_id = j['sender']; req.flags |= 1
+            req.filter = TLRPC.TL_inputMessagesFilterEmpty()
+            req.offset_id = j['offset']; req.hash = 0
+            def result(response, error):
+                if error or response is None or not hasattr(response, 'messages'):
+                    self.finish(j, 'Поиск прерван. Ничего не удалено: ' + str(error.text if error else 'неизвестный ответ'), True); return
+                rows = list(response.messages.toArray())
+                if not rows: self.preview(j); return
+                for m in rows:
+                    sender = getattr(m, 'from_id', None)
+                    if (m.out and not m.post and isinstance(sender, TLRPC.TL_peerUser)
+                        and int(sender.user_id) == j['uid'] and j['after'] <= int(m.date) < j['before'] and int(m.id)>0):
+                        j['ids'].add(int(m.id))
+                offset = min(int(m.id) for m in rows)
+                if offset <= 0 or (j['offset'] and offset >= j['offset']):
+                    self.finish(j, 'Поиск не продвигается. Ничего не удалено.', True); return
+                j['offset'] = offset
+                if j['dialog']: j['dialog'].set_message('Найдено: %d' % len(j['ids']))
+                run_on_ui_thread(lambda: self.search(j), 150)
+            self.request(j, req, result)
+        except Exception as e: self.finish(j, str(e), True)
+
+    def preview(self, j):
+        self.close(j)
+        if not j['ids']:
+            self.finish(j, 'Подходящих сообщений нет'); return
+        b = AlertDialogBuilder(j['activity'])
+        b.set_title('Подтверждение удаления')
+        b.set_message('Найдено собственных сообщений: %d. Удалить для всех? Восстановление невозможно.' % len(j['ids']))
+        def confirm(d,w):
+            d.dismiss()
+            if self.job is not j: return
+            j['remaining'] = sorted(j['ids'], reverse=True)
+            self.progress(j, 'Удаление сообщений', 'Подтверждено: 0', True)
+            self.delete_next(j)
+        b.set_positive_button('Удалить', confirm)
+        b.set_negative_button('Отмена', lambda d,w: self.stop(j))
+        b.set_on_cancel_listener(lambda d: self.stop(j))
+        b.show(); j['dialog'] = b
+
+    def delete_next(self, j):
+        if self.job is not j: return
+        if j['stopped'] or not j['remaining']:
+            self.finish(j, ('Остановлено' if j['stopped'] else 'Завершено') + '. Сервер принял удаление %d сообщений.' % j['confirmed']); return
+        try:
+            chunk = j['remaining'][:100]
+            peer = j['peer']
+            if isinstance(peer, TLRPC.TL_inputPeerChannel):
+                req = TLRPC.TL_channels_deleteMessages()
+                channel = TLRPC.TL_inputChannel()
+                channel.channel_id = peer.channel_id; channel.access_hash = peer.access_hash
+                req.channel = channel
+            elif isinstance(peer, (TLRPC.TL_inputPeerUser, TLRPC.TL_inputPeerChat, TLRPC.TL_inputPeerSelf)):
+                req = TLRPC.TL_messages_deleteMessages(); req.revoke = True
+            else: raise ValueError('Неподдерживаемый тип чата')
+            for mid in chunk: req.id.add(Integer(mid))
+            def result(response, error):
+                j['pending'] = False
+                if error or not isinstance(response, TLRPC.TL_messages_affectedMessages):
+                    self.finish(j, 'Удаление прервано. Подтверждено: %d. %s' % (j['confirmed'], str(error.text if error else 'Неизвестный ответ')), True); return
+                # Feed the acknowledged deletion into Telegram's normal update pipeline.
+                # Its pts bookkeeping handles duplicates and gaps without a second delete RPC.
+                try:
+                    if isinstance(peer, TLRPC.TL_inputPeerChannel):
+                        update = TLRPC.TL_updateDeleteChannelMessages()
+                        update.channel_id = peer.channel_id
+                    else:
+                        update = TLRPC.TL_updateDeleteMessages()
+                    for mid in chunk:
+                        update.messages.add(Integer(mid))
+                    update.pts = response.pts
+                    update.pts_count = response.pts_count
+                    envelope = TLRPC.TL_updateShort()
+                    envelope.update = update
+                    envelope.date = cu.get_connections_manager(j['account']).getCurrentTime()
+                    mc = cu.get_messages_controller(j['account'])
+                    cu.run_on_queue(lambda: self.apply_delete_update(mc, envelope))
+                except Exception as sync_error:
+                    log('TL Messages Deleter: update sync: ' + str(sync_error))
+                j['confirmed'] += len(chunk)
+                del j['remaining'][:len(chunk)]
+                if j['dialog']:
+                    j['dialog'].set_progress(int(100*j['confirmed']/len(j['ids'])))
+                    j['dialog'].set_message('Подтверждено: %d / %d' % (j['confirmed'], len(j['ids'])))
+                run_on_ui_thread(lambda: self.delete_next(j), 400)
+            j['pending'] = True
+            self.request(j, req, result)
+        except Exception as e:
+            j['pending'] = False
+            self.finish(j, 'Подтверждено: %d. %s' % (j['confirmed'], str(e)), True)
+
+    def apply_delete_update(self, mc, envelope):
+        try:
+            mc.processUpdates(envelope, False)
+        except Exception as e:
+            log('TL Messages Deleter: processUpdates: ' + str(e))
