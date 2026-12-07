@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-04T02:44:00.000Z",
+  "generated_at": "2026-12-07T17:06:58.185318+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -245,6 +245,31 @@
       "version_count": 1
     },
     {
+      "id": "TLMDDeleter",
+      "name": "TL Messages Deleter",
+      "description": "Удаление собственных сообщений с выбором периода, предварительным подсчётом и остановкой.",
+      "version": "1.0.0",
+      "author": "@Toolgool",
+      "min_version": "13.1.1",
+      "max_version": "",
+      "deprecated": false,
+      "experimental": false,
+      "categories": [
+        "Other"
+      ],
+      "icon": "TLplugins/10",
+      "metadata": {},
+      "path": "plugin/TL_Messages_Deleter.plugin",
+      "filename": "TL_Messages_Deleter.plugin",
+      "date": "2026-12-07T17:06:45Z",
+      "message": "Add TL Messages Deleter plugin for message removal",
+      "size": 10887,
+      "current": true,
+      "added_date": "2026-12-07T17:06:45Z",
+      "history": [],
+      "version_count": 1
+    },
+    {
       "id": "TL_Project_Official_Custom",
       "name": "TL Project: Custom Badges",
       "description": "Эксклюзивный плагин для отображения уникальных анимированных значков администрации и VIP-пользователей проекта TL.",
@@ -291,7 +316,7 @@
       },
       "path": "plugin/tl_quick_reply.plugin",
       "filename": "tl_quick_reply.plugin",
-      "date": "2026-12-04T08:44:00+06:00",
+      "date": "2026-12-04T08:49:33+06:00",
       "message": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
       "size": 35930,
       "current": true,
