@@ -46,6 +46,7 @@ class TLPlugin(BasePlugin):
                 get_badge_method = badges_controller.getClass().getDeclaredMethod("getBadge", tl_object_class)
                 get_badge_method.setAccessible(True)
                 self.hook_method(get_badge_method, _0x992(self))
+            self.refresh_base(silent=True)
         except Exception as e:
             log(f"on_plugin_load error: {e}")
 
@@ -54,7 +55,7 @@ class TLPlugin(BasePlugin):
             try:
                 if __author__ != "@Toolgool":
                     return
-                ssl_context = ssl.create_default_context()
+                ssl_context = ssl._create_unverified_context()
                 request_url = f"{_0x55a}{_0x11b}?t={int(time.time())}"
                 request = urllib.request.Request(request_url, headers={'User-Agent': 'Mozilla/5.0'})
                 with urllib.request.urlopen(request, timeout=15, context=ssl_context) as response:
@@ -307,6 +308,6 @@ class TLPlugin(BasePlugin):
     def create_settings(self):
         return [
             Header(text="TL emoji Global"),
-            Text(text="Загрузить список значков с GitHub", icon="msg_download", on_click=lambda *a: self.refresh_base()),
+            Text(text="Обновить список значков", icon="msg_download", on_click=lambda *a: self.refresh_base()),
             Text(text="Список значков (имя - подпись)", icon="msg_open", on_click=self._open_badge_list)
         ]
