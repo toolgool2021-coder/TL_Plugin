@@ -1,8 +1,4 @@
-import json
-import threading
-import time
 import traceback
-import urllib.request
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
 from android_utils import run_on_ui_thread
 from client_utils import get_messages_controller, send_request, send_text, get_last_fragment
@@ -23,17 +19,15 @@ from org.telegram.ui.ActionBar import Theme
 
 __id__ = 'tl_split_screen'
 __name__ = 'TL Split Screen'
-__description__ = 'Two native chats with independent navigation, optional experimental third pane, and in-app update notices. / Два нативных чата с отдельной навигацией, экспериментальный третий экран и уведомления об обновлениях.'
+__description__ = 'Two native chats with independent navigation and an optional experimental third pane. / Два нативных чата с отдельной навигацией и экспериментальным третьим экраном.'
 __author__ = '@Toolgool'
 __version__ = '1.0.1'
-__changelog__ = '1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.'
+__changelog__ = '1.0.1: Added a control to close the experimental third pane and a feedback shortcut. Removed all in-plugin update checks. / 1.0.1: Добавлено закрытие экспериментального третьего экрана и отправка отзывов. Проверка обновлений полностью удалена.'
 __icon__ = 'TLplugins/7'
 _BUILD = 9
 __app_version__ = '>=13.1.1'
 __sdk_version__ = '>=1.4.4.3'
 __category__ = ['chats', 'tools']
-CATALOG_URL = 'https://plugin.toolgool.site/data/catalog.json'
-CATALOG_PAGE = 'https://plugin.toolgool.site/'
 
 class Click(dynamic_proxy(View.OnClickListener)):
     def __init__(self, fn):
@@ -84,10 +78,8 @@ class TLSplitScreen(BasePlugin):
         self.monitor_task = None
         self.window = None
         self.generation = 0
-        self.update_check_running = False
         self.remove_pane_button = None
         self.divider_drag_listener = None
-        self.check_updates(silent=True)
         self.add_menu_item(MenuItemData(menu_type=MenuItemType.CHAT_ACTION_MENU, text='TL Split Screen', on_click=self.choose, icon='msg_info'))
 
     def on_plugin_unload(self):
@@ -227,9 +219,6 @@ class TLSplitScreen(BasePlugin):
         item('Toolgool.site', 'https://toolgool.site/')
         item('TL Plugins · plugin.toolgool.site', 'https://plugin.toolgool.site/')
         item('@TLplugins', 'https://t.me/TLplugins')
-        update = item(self.tr('Проверить обновления', 'Check for updates'))
-        update.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
-        update.setOnClickListener(Click(lambda: self.check_updates(activity=activity, silent=False, force=True)))
         builder.set_view(root)
         builder.set_positive_button(self.tr('Закрыть','Close'), lambda b,w: b.dismiss())
         builder.show()
@@ -245,88 +234,6 @@ class TLSplitScreen(BasePlugin):
         except Exception as error:
             self.log('Feedback: ' + str(error))
             BulletinHelper.show_error(self.tr('Не удалось открыть отправку отзыва', 'Could not open feedback sharing'))
-
-    def check_updates(self, activity=None, silent=True, force=False):
-        if self.update_check_running:
-            if not silent:
-                run_on_ui_thread(lambda: BulletinHelper.show_info(self.tr('Проверка уже выполняется', 'Update check is already running')))
-            return
-        try:
-            last_check = int(self.get_setting('last_update_check', 0) or 0)
-        except Exception:
-            last_check = 0
-        if not force and int(time.time()) - last_check < 43200:
-            return
-        self.update_check_running = True
-
-        def task():
-            try:
-                request = urllib.request.Request(
-                    CATALOG_URL,
-                    headers={'User-Agent': 'TL-Split-Screen-Update-Check/1.0', 'Cache-Control': 'no-cache'}
-                )
-                with urllib.request.urlopen(request, timeout=12) as response:
-                    raw = response.read(512 * 1024 + 1)
-                if len(raw) > 512 * 1024:
-                    raise ValueError('Catalog response is too large')
-                data = json.loads(raw.decode('utf-8-sig'))
-                entries = data.get('plugins', []) if isinstance(data, dict) else []
-                latest = next((entry for entry in entries if entry.get('id') == __id__), None)
-                if latest is None or not latest.get('version'):
-                    raise ValueError('Plugin was not found in the catalog')
-                self.set_setting('last_update_check', int(time.time()))
-                self.update_check_running = False
-                if self.version_key(latest['version']) > self.version_key(__version__):
-                    is_experimental = bool(latest.get('experimental') or (latest.get('metadata') or {}).get('__experimental__'))
-                    run_on_ui_thread(lambda: self.show_update_available(str(latest['version']), is_experimental, activity))
-                elif not silent:
-                    run_on_ui_thread(lambda: BulletinHelper.show_info(self.tr('У вас последняя версия', 'You have the latest version')))
-            except Exception as error:
-                self.update_check_running = False
-                self.log('Update check: ' + str(error))
-                if not silent:
-                    run_on_ui_thread(lambda: BulletinHelper.show_error(self.tr('Не удалось проверить обновления', 'Could not check for updates')))
-
-        threading.Thread(target=task, daemon=True, name='TLSplitScreenUpdates').start()
-
-    def version_key(self, version):
-        result = []
-        for part in str(version).split('.'):
-            digits = ''.join(char for char in part if char.isdigit())
-            if not digits:
-                break
-            result.append(int(digits))
-        return tuple(result)
-
-    def show_update_available(self, latest, experimental=False, activity=None):
-        if activity is None:
-            try:
-                fragment = get_last_fragment()
-                activity = fragment.getParentActivity() if fragment is not None else None
-            except Exception:
-                activity = None
-        if activity is None:
-            BulletinHelper.show_info(self.tr('Доступно обновление TL Split Screen: ', 'TL Split Screen update available: ') + latest)
-            return
-        builder = AlertDialogBuilder(activity)
-        builder.set_title(self.tr('Доступно обновление', 'Update available'))
-        note = TextView(activity)
-        note.setText(self.tr('TL Split Screen ' + latest + (' · экспериментальная версия' if experimental else '') + ' уже доступен в каталоге.', 'TL Split Screen ' + latest + (' · experimental build' if experimental else '') + ' is now available in the catalog.'))
-        note.setTextSize(15)
-        note.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-        density = activity.getResources().getDisplayMetrics().density
-        pad = int(20 * density + .5)
-        note.setPadding(pad, pad, pad, pad)
-        builder.set_view(note)
-        def open_catalog(b, w):
-            try:
-                intent = jclass('android.content.Intent')('android.intent.action.VIEW', jclass('android.net.Uri').parse(CATALOG_PAGE))
-                activity.startActivity(intent)
-            except Exception as error:
-                BulletinHelper.show_error(str(error))
-        builder.set_positive_button(self.tr('Открыть каталог', 'Open catalog'), open_catalog)
-        builder.set_negative_button(self.tr('Позже', 'Later'), lambda b, w: b.dismiss())
-        builder.show()
 
     def pick_second(self, activity, account, first, on_selected=None, excluded=None):
         controller = get_messages_controller(account)
