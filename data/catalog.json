@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-07T17:06:58.185318+00:00",
+  "generated_at": "2026-12-09T16:13:47.004650+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -327,7 +327,7 @@
     {
       "id": "tl_split_screen",
       "name": "TL Split Screen",
-      "description": "Two native chats with independent navigation, optional experimental third pane, and in-app update notices. / Два нативных чата с отдельной навигацией, экспериментальный третий экран и уведомления об обновлениях.",
+      "description": "Two native chats with independent navigation and an optional experimental third pane. / Два нативных чата с отдельной навигацией и экспериментальным третьим экраном.",
       "version": "1.0.1",
       "author": "@Toolgool",
       "min_version": "13.1.1",
@@ -340,15 +340,15 @@
       ],
       "icon": "TLplugins/7",
       "metadata": {
-        "__changelog__": "1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.",
+        "__changelog__": "1.0.1: Added a control to close the experimental third pane and a feedback shortcut. Removed all in-plugin update checks. / 1.0.1: Добавлено закрытие экспериментального третьего экрана и отправка отзывов. Проверка обновлений полностью удалена.",
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3"
       },
       "path": "plugin/tl_split_screen.plugin",
       "filename": "tl_split_screen.plugin",
-      "date": "2026-12-02T22:25:35+06:00",
-      "message": "1.0.1: Added a control to close the experimental third pane, in-app update notices, release notes and a feedback shortcut. Older stable release 1.0.0 remains in the version history. / 1.0.1: Добавлено закрытие экспериментального третьего экрана, уведомления об обновлениях, описание изменений и быстрый переход к отправке отзыва. Стабильная версия 1.0.0 сохранена в истории.",
-      "size": 45387,
+      "date": "2026-12-09T22:13:37+06:00",
+      "message": "1.0.1: Added a control to close the experimental third pane and a feedback shortcut. Removed all in-plugin update checks. / 1.0.1: Добавлено закрытие экспериментального третьего экрана и отправка отзывов. Проверка обновлений полностью удалена.",
+      "size": 39909,
       "current": true,
       "added_date": "2026-12-01T17:47:35+06:00",
       "history": [
