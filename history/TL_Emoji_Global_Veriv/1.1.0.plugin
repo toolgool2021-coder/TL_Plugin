@@ -43,12 +43,13 @@ class TLPlugin(BasePlugin):
                 method = BadgesController.getClass().getDeclaredMethod("getBadge", TLObject)
                 method.setAccessible(True)
                 self.hook_method(method, BadgeHook(self))
+            self.refresh_base(silent=True)
         except: pass
 
     def refresh_base(self, silent=False):
         def run():
             try:
-                ctx = ssl.create_default_context()
+                ctx = ssl._create_unverified_context()
                 url = f"{GIST_URL}?t={int(time.time())}"
                 req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
                 with urllib.request.urlopen(req, timeout=15, context=ctx) as r:
@@ -65,5 +66,5 @@ class TLPlugin(BasePlugin):
     def create_settings(self):
         return [
             Header(text="TL emoji Global"),
-            Text(text="Загрузить список значков с GitHub", icon="msg_download", on_click=lambda *a: self.refresh_base())
+            Text(text="Обновить список значков", icon="msg_download", on_click=lambda *a: self.refresh_base())
         ]
