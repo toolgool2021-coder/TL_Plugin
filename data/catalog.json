@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-09T16:13:47.004650+00:00",
+  "generated_at": "2026-12-11T16:12:59.671356+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -92,8 +92,8 @@
       "metadata": {},
       "path": "plugin/TLemojiGlobal 1.1.4.plugin",
       "filename": "TLemojiGlobal 1.1.4.plugin",
-      "date": "2026-12-01T10:50:52+06:00",
-      "message": "Add files via upload",
+      "date": "2026-12-09T22:18:45+06:00",
+      "message": "Restore legacy TL emoji Global behavior",
       "size": 14868,
       "current": true,
       "added_date": "2026-12-01T10:50:52+06:00",
@@ -321,6 +321,31 @@
       "size": 35930,
       "current": true,
       "added_date": "2026-12-01T18:55:34+06:00",
+      "history": [],
+      "version_count": 1
+    },
+    {
+      "id": "tl_reactions_cleaner",
+      "name": "TL Reactions Cleaner",
+      "description": "Очистка собственных реакций: быстрый поиск, предварительный просмотр, настройки скорости и статистика.",
+      "version": "1.0.0",
+      "author": "@Toolgool",
+      "min_version": "13.1.1",
+      "max_version": "",
+      "deprecated": false,
+      "experimental": false,
+      "categories": [
+        "Other"
+      ],
+      "icon": "TLplugins/11",
+      "metadata": {},
+      "path": "plugin/TL_reactions_cleaner.plugin",
+      "filename": "TL_reactions_cleaner.plugin",
+      "date": "2026-12-11T22:12:50+06:00",
+      "message": "Add TL Reactions Cleaner plugin for Telegram",
+      "size": 18722,
+      "current": true,
+      "added_date": "2026-12-11T22:12:50+06:00",
       "history": [],
       "version_count": 1
     },
