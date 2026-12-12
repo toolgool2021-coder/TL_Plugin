@@ -1,214 +1,677 @@
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
-from android_utils import run_on_ui_thread, log
+from android_utils import run_on_ui_thread, log, OnClickListener
 import client_utils as cu
 from ui.alert import AlertDialogBuilder
 from ui.bulletin import BulletinHelper
+from ui.settings import Header, Divider, Selector, Switch, Text
 from org.telegram.tgnet import TLRPC
+from org.telegram.messenger import UserConfig, AndroidUtilities
+from org.telegram.ui.ActionBar import Theme
+from android.widget import LinearLayout, ScrollView, TextView, EditText, CheckBox
 from java.lang import Integer
+import time
+import re
 
 __id__ = 'TLMDDeleter'
 __name__ = 'TL Messages Deleter'
 __author__ = '@Toolgool'
-__version__ = '1.0.0'
+__version__ = '2.0.0'
 __min_version__ = '13.1.1'
 __icon__ = 'TLplugins/10'
-__description__ = 'Удаление собственных сообщений с выбором периода, предварительным подсчётом и остановкой.'
+__description__ = 'Удаление собственных сообщений в одном или нескольких чатах, ручной выбор, предварительный подсчёт, прогресс и выход после очистки.'
+
+PERIODS = (1, 7, 30, 90, 0)
+PERIOD_NAMES = ('Последние 24 часа', 'Последние 7 дней', 'Последние 30 дней', 'Последние 90 дней', 'За всё время')
+DELAYS = (1200, 750, 450)
+SPEED_NAMES = ('Бережный', 'Сбалансированный', 'Быстрый')
+KINDS = ('Все', 'Личные', 'Группы', 'Каналы', 'Архив')
+PAGE = 40
+
+
+def peer_id(p):
+    if isinstance(p, TLRPC.TL_peerUser): return int(p.user_id)
+    if isinstance(p, TLRPC.TL_peerChat): return -int(p.chat_id)
+    if isinstance(p, TLRPC.TL_peerChannel): return -int(p.channel_id)
+    return 0
+
+
+def supported(p):
+    return isinstance(p, (TLRPC.TL_inputPeerUser, TLRPC.TL_inputPeerSelf,
+                          TLRPC.TL_inputPeerChat, TLRPC.TL_inputPeerChannel))
+
+
+def input_channel(p):
+    c = TLRPC.TL_inputChannel()
+    c.channel_id = p.channel_id
+    c.access_hash = p.access_hash
+    return c
+
+
+def own_message(m, uid, peer):
+    if not isinstance(m, TLRPC.TL_message) or not bool(m.out) or bool(m.post):
+        return False
+    sender = getattr(m, 'from_id', None)
+    if isinstance(sender, TLRPC.TL_peerUser):
+        return int(sender.user_id) == uid
+    # In private dialogs the sender may be implicit. Never infer group/channel authorship.
+    return sender is None and isinstance(peer, (TLRPC.TL_inputPeerUser, TLRPC.TL_inputPeerSelf))
+
 
 class TLMessagesDeleter(BasePlugin):
     def __init__(self):
         super().__init__()
         self.job = None
+        self.active = False
+        self.last = 'Очистка ещё не запускалась.'
+        self.retry_chats = []
+        self.retry_account = None
+        self.retry_uid = None
 
     def on_plugin_load(self):
+        self.active = True
         self.add_menu_item(MenuItemData(menu_type=MenuItemType.CHAT_ACTION_MENU,
             text='Удалить свои сообщения', icon='msg_delete_solar', on_click=self.open_menu))
+        self.add_menu_item(MenuItemData(menu_type=MenuItemType.DRAWER_MENU,
+            text='Массовая очистка сообщений', icon='msg_delete_solar', on_click=self.open_bulk))
 
     def on_plugin_unload(self):
-        if self.job:
-            self.stop(self.job)
+        self.active = False
+        self.retry_chats = []
+        if self.job: self.stop(self.job)
+
+    def create_settings(self):
+        return [Header('TL Messages Deleter'),
+                Text(text='Массовая очистка', subtext='Выбрать чаты вручную или все сразу',
+                     icon='msg_delete_solar', on_click=lambda *_: self.open_bulk({})),
+                Text(text='Повторить поиск в проблемных чатах', subtext='Без автоматического удаления',
+                     on_click=lambda *_: self.retry_failed()),
+                Divider(), Header('Очистка'),
+                Selector(key='period', text='Период по умолчанию', default=4, items=list(PERIOD_NAMES)),
+                Selector(key='speed', text='Скорость', default=1, items=list(SPEED_NAMES)),
+                Switch(key='ask_period', text='Выбирать период в одном чате', default=True),
+                Switch(key='auto_wait', text='Ожидать FloodWait до 120 секунд', default=True),
+                Divider(), Header('Интерфейс'),
+                Switch(key='animation', text='Плавный индикатор прогресса', default=True),
+                Switch(key='details', text='Расширенная статистика', default=True),
+                Text(text='Последний результат', subtext=self.last[:180], on_click=lambda *_: self.show_last()),
+                Text(text='Остановить операцию', red=True, on_click=lambda *_: self.stop_current()),
+                Divider('Версия 2.0.0 • @Toolgool')]
+
+    def option(self, key, default, values):
+        try:
+            n = int(self.get_setting(key, default))
+            return values[n] if 0 <= n < len(values) else values[default]
+        except Exception:
+            return values[default]
+
+    def screen(self, context=None):
+        f = cu.get_last_fragment()
+        if not f or not f.getParentActivity(): raise ValueError('Нет открытого окна Telegram')
+        a = int(UserConfig.selectedAccount)
+        if context and context.get('account') is not None and int(context['account']) != a:
+            raise ValueError('Аккаунт изменился')
+        u = cu.get_user_config(a).getCurrentUser()
+        if not u: raise ValueError('Аккаунт не авторизован')
+        return f, f.getParentActivity(), a, int(u.id)
+
+    def new_job(self, activity, account, uid):
+        if self.job or not self.active: raise ValueError('Операция уже выполняется')
+        j = dict(activity=activity, account=account, uid=uid, phase='setup', dialog=None,
+                 stopped=False, paused=False, pending=False, token=0, waits=0, started=time.monotonic(),
+                 delay=self.option('speed', 1, DELAYS), auto_wait=bool(self.get_setting('auto_wait', True)),
+                 animation=bool(self.get_setting('animation', True)), details=bool(self.get_setting('details', True)),
+                 progress=0, target=0, animating=False, chats=[], found=0, confirmed=0, left=0,
+                 total=0, pos=0, scanned=0, finished=0, errors=[], uncertain=False)
+        self.job = j
+        return j
 
     def open_menu(self, context):
         try:
-            if self.job:
-                BulletinHelper.show_info('Операция уже выполняется')
-                return
-            f = cu.get_last_fragment()
-            activity = f.getParentActivity()
+            if not self.active or self.job: return BulletinHelper.show_info('Операция уже выполняется')
+            f, activity, account, uid = self.screen(context)
             did = int(context.get('dialog_id') or 0)
-            if not did or not activity or int(f.getDialogId()) != did:
-                raise ValueError('Не удалось определить чат')
-            account = int(f.getCurrentAccount())
-            b = AlertDialogBuilder(activity)
-            b.set_title('TL Messages Deleter')
-            periods = [1, 7, 30, 90, 0]
-            def choose(dialog, index):
-                dialog.dismiss()
-                self.start(activity, account, did, periods[index])
-            b.set_items(['Последние 24 часа', 'Последние 7 дней', 'Последние 30 дней', 'Последние 90 дней', 'За всё время'], choose)
-            b.set_negative_button('Отмена', lambda d,w: d.dismiss())
-            b.show()
-        except Exception as e:
-            BulletinHelper.show_error(str(e))
-
-    def start(self, activity, account, did, days):
-        if self.job: return
-        j = None
-        try:
+            if not did or int(f.getDialogId()) != did: raise ValueError('Откройте нужный чат')
             mc = cu.get_messages_controller(account)
-            user = cu.get_user_config(account).getCurrentUser()
             peer = mc.getInputPeer(did)
-            if not user or not peer or isinstance(peer, TLRPC.TL_inputPeerEmpty):
-                raise ValueError('Этот чат не поддерживается')
-            now = cu.get_connections_manager(account).getCurrentTime()
-            j = dict(activity=activity, account=account, did=did, peer=peer,
-                     sender=mc.getInputPeer(user), uid=int(user.id), before=now+1,
-                     after=now-days*86400 if days else 0, ids=set(), offset=0,
-                     confirmed=0, pending=False, stopped=False, dialog=None)
-            self.job = j
-            self.progress(j, 'Поиск сообщений', 'Найдено: 0', False)
-            self.search(j)
-        except Exception as e:
-            if j is not None: self.finish(j, str(e), True)
-            else: BulletinHelper.show_error(str(e))
+            if not supported(peer): raise ValueError('Этот чат не поддерживается')
+            c = dict(did=did, peer=peer, name='Текущий чат', kind='Личные' if did > 0 else 'Группы',
+                     archive=False, can_leave=False, leave=False)
+            if not self.get_setting('ask_period', True):
+                j = self.new_job(activity, account, uid)
+                return self.guard(j, lambda: self.begin_scan(j, [c], self.option('period', 4, PERIODS)))
+            b = AlertDialogBuilder(activity); b.set_title('TL Messages Deleter')
+            def choose(d, i):
+                d.dismiss()
+                if not self.active or self.job or not 0 <= i < len(PERIODS): return
+                try:
+                    j = self.new_job(activity, account, uid)
+                    self.guard(j, lambda: self.begin_scan(j, [c], PERIODS[i]))
+                except Exception as e: BulletinHelper.show_error(str(e))
+            b.set_items(list(PERIOD_NAMES), choose)
+            b.set_negative_button('Отмена', lambda d,w: d.dismiss()); b.show()
+        except Exception as e: BulletinHelper.show_error(str(e))
 
-    def progress(self, j, title, message, determinate):
-        b = AlertDialogBuilder(j['activity'], AlertDialogBuilder.ALERT_TYPE_LOADING if determinate else AlertDialogBuilder.ALERT_TYPE_SPINNER)
-        b.set_title(title)
-        b.set_message(message)
-        b.set_negative_button('Остановить', lambda d,w: self.stop(j))
-        b.show()
-        b.set_cancelable(False)
-        j['dialog'] = b
+    def open_bulk(self, context=None):
+        try:
+            if not self.active or self.job: return BulletinHelper.show_info('Операция уже выполняется')
+            _, activity, account, uid = self.screen(context)
+            j = self.new_job(activity, account, uid)
+            j.update(phase='dialogs', folder=0, cursor=(0, 0, TLRPC.TL_inputPeerEmpty()),
+                     cursor_seen=set(), available={}, selected=set(), leaves=set(), page=0,
+                     query='', kind='Все', period=self.option('period', 4, PERIODS))
+            self.guard(j, lambda: (self.progress(j, 'Загрузка чатов', False), self.load_dialogs(j)))
+        except Exception as e: BulletinHelper.show_error(str(e))
+
+    def guard(self, j, fn):
+        if self.job is not j: return
+        try: fn()
+        except Exception as e:
+            log('TL Messages Deleter: ' + str(e))
+            self.finish(j, 'Ошибка: ' + str(e), True)
+
+    def later(self, j, fn, delay=0):
+        run_on_ui_thread(lambda: self.guard(j, fn), delay)
+
+    def valid_account(self, j):
+        u = cu.get_user_config(j['account']).getCurrentUser()
+        return bool(u and int(u.id) == j['uid'] and int(UserConfig.selectedAccount) == j['account'])
 
     def close(self, j):
-        b = j.get('dialog')
-        j['dialog'] = None
+        b = j.get('dialog'); j['dialog'] = None
         if b:
             try: b.dismiss()
             except Exception: pass
 
-    def finish(self, j, message, error=False):
-        if self.job is not j: return
-        self.job = None
+    def message(self, j, text):
+        if j['dialog']:
+            try: j['dialog'].set_message(text)
+            except Exception as e: log('TL MD UI: ' + str(e))
+
+    def progress(self, j, title, determinate):
         self.close(j)
-        (BulletinHelper.show_error if error else BulletinHelper.show_info)(message)
+        b = AlertDialogBuilder(j['activity'], AlertDialogBuilder.ALERT_TYPE_LOADING if determinate else AlertDialogBuilder.ALERT_TYPE_SPINNER)
+        b.set_title(title); b.set_message('Подготовка…')
+        b.set_negative_button('Остановить', lambda d,w: self.stop(j))
+        b.set_cancelable(False)
+        if j['phase'] in ('scan', 'delete'):
+            b.set_neutral_button('Пауза', lambda d,w: self.toggle_pause(j))
+        b.show(); j['dialog'] = b
+        if determinate:
+            try: b.set_progress(j['progress'])
+            except Exception: pass
 
-    def stop(self, j):
-        if self.job is not j: return
-        j['stopped'] = True
-        if j['pending']:
-            self.close(j)
-            BulletinHelper.show_info('Остановка после ответа на текущий запрос')
-        else:
-            self.finish(j, 'Остановлено. Подтверждено сервером: %d' % j['confirmed'])
+    def toggle_pause(self, j):
+        if self.job is not j or j['stopped']: return
+        j['paused'] = not j['paused']
+        # Some SDKs dismiss on a neutral click; recreate the dialog with current state.
+        title = ('Пауза' if j['paused'] else ('Поиск сообщений' if j['phase']=='scan' else 'Удаление сообщений'))
+        self.progress(j, title, j['phase']=='delete')
+        self.message(j, self.summary(j) + ('\nНовые запросы приостановлены.' if j['paused'] else ''))
+        try:
+            button = j['dialog'].get_button(-3)
+            if button: button.setText('Продолжить' if j['paused'] else 'Пауза')
+        except Exception: pass
 
-    def request(self, j, req, handler):
+    def ready(self, j, fn):
+        if self.job is not j: return False
+        if j['stopped']:
+            if not j['pending']: self.finish(j, 'Остановлено')
+            return False
+        if not self.valid_account(j):
+            self.finish(j, 'Аккаунт изменился. Операция остановлена.', True); return False
+        if j['paused']:
+            self.later(j, fn, 300); return False
+        return True
+
+    def request(self, j, req, handler, retry, mutating=False):
+        if not self.ready(j, retry): return
+        if j['pending']: raise RuntimeError('Запрос уже выполняется')
+        j['pending'] = True; j['token'] += 1; token = j['token']
         def callback(response, error):
             def ui():
-                if self.job is not j: return
-                try: handler(response, error)
-                except Exception as e: self.finish(j, str(e), True)
-            run_on_ui_thread(ui)
-        cu.send_request(req, callback, account=j['account'])
+                if self.job is not j or token != j['token'] or not j['pending']: return
+                j['pending'] = False
+                err = str(error.text or 'Ошибка Telegram') if error is not None else None
+                if not err and response is None: err = 'Пустой ответ сервера'
+                if err:
+                    if j['stopped']: return self.finish(j, 'Остановлено')
+                    if not self.valid_account(j): return self.finish(j, 'Аккаунт изменился', True)
+                    match = re.fullmatch(r'FLOOD(?:_PREMIUM)?_WAIT_(\d+)', err)
+                    if match:
+                        seconds = int(match.group(1))
+                        if j['auto_wait'] and seconds <= 120 and j['waits'] < 3:
+                            j['waits'] += 1
+                            return self.wait(j, seconds + 1, retry)
+                        return self.finish(j, 'Ограничение Telegram: ' + err, True)
+                    j['waits'] = 0
+                    return handler(None, err)
+                j['waits'] = 0
+                if j['stopped'] and not mutating: return self.finish(j, 'Остановлено')
+                if not self.valid_account(j) and not mutating: return self.finish(j, 'Аккаунт изменился', True)
+                handler(response, None)
+            self.later(j, ui)
+        def timeout():
+            if j['pending'] and token == j['token']:
+                j['pending'] = False; j['token'] += 1
+                j['uncertain'] = mutating
+                self.finish(j, 'Нет ответа сервера. Последний запрос мог выполниться; повторите поиск.' if mutating else 'Нет ответа сервера.', True)
+        try: cu.send_request(req, callback, account=j['account'])
+        except Exception:
+            j['pending'] = False
+            if mutating: j['uncertain'] = True
+            raise
+        self.later(j, timeout, 45000)
 
-    def search(self, j):
-        if self.job is not j or j['stopped']: return
-        try:
-            req = TLRPC.TL_messages_search()
-            req.peer = j['peer']; req.q = ''; req.limit = 100
-            req.from_id = j['sender']; req.flags |= 1
-            req.filter = TLRPC.TL_inputMessagesFilterEmpty()
-            req.offset_id = j['offset']; req.hash = 0
-            def result(response, error):
-                if error or response is None or not hasattr(response, 'messages'):
-                    self.finish(j, 'Поиск прерван. Ничего не удалено: ' + str(error.text if error else 'неизвестный ответ'), True); return
-                rows = list(response.messages.toArray())
-                if not rows: self.preview(j); return
-                for m in rows:
-                    sender = getattr(m, 'from_id', None)
-                    if (m.out and not m.post and isinstance(sender, TLRPC.TL_peerUser)
-                        and int(sender.user_id) == j['uid'] and j['after'] <= int(m.date) < j['before'] and int(m.id)>0):
-                        j['ids'].add(int(m.id))
-                offset = min(int(m.id) for m in rows)
-                if offset <= 0 or (j['offset'] and offset >= j['offset']):
-                    self.finish(j, 'Поиск не продвигается. Ничего не удалено.', True); return
-                j['offset'] = offset
-                if j['dialog']: j['dialog'].set_message('Найдено: %d' % len(j['ids']))
-                run_on_ui_thread(lambda: self.search(j), 150)
-            self.request(j, req, result)
-        except Exception as e: self.finish(j, str(e), True)
+    def wait(self, j, seconds, retry):
+        if j['stopped']: return self.finish(j, 'Остановлено')
+        if seconds <= 0: return retry()
+        self.message(j, 'Ограничение Telegram • ожидание %d с\n%s' % (seconds, self.summary(j)))
+        self.later(j, lambda: self.wait(j, seconds-1, retry), 1000)
 
-    def preview(self, j):
+    def describe(self, j, d, users, groups):
+        p = d.peer; did = peer_id(p)
+        if not did: return None
+        obj = users.get(did) if did > 0 else groups.get(-did)
+        if obj is None: return None
+        if did > 0:
+            if getattr(obj, 'deleted', False): return None
+            if did == j['uid']:
+                peer = TLRPC.TL_inputPeerSelf(); name = 'Избранное'
+            else:
+                if getattr(obj, 'min', False) or not int(getattr(obj, 'access_hash', 0)): return None
+                peer = TLRPC.TL_inputPeerUser(); peer.user_id = did; peer.access_hash = obj.access_hash
+                name = ('%s %s' % (getattr(obj, 'first_name', '') or '', getattr(obj, 'last_name', '') or '')).strip()
+            kind = 'Личные'; can_leave = False
+        else:
+            if getattr(obj, 'left', False) or getattr(obj, 'deactivated', False) or getattr(obj, 'kicked', False): return None
+            if isinstance(p, TLRPC.TL_peerChannel):
+                if getattr(obj, 'min', False) or not int(getattr(obj, 'access_hash', 0)): return None
+                peer = TLRPC.TL_inputPeerChannel(); peer.channel_id = -did; peer.access_hash = obj.access_hash
+                kind = 'Группы' if bool(getattr(obj, 'megagroup', False)) else 'Каналы'
+            else:
+                if not isinstance(obj, TLRPC.TL_chat): return None
+                peer = TLRPC.TL_inputPeerChat(); peer.chat_id = -did
+                kind = 'Группы'
+            name = str(getattr(obj, 'title', '') or '')
+            can_leave = not bool(getattr(obj, 'creator', False))
+        return dict(did=did, peer=peer, name=name or str(did), username=str(getattr(obj,'username','') or ''),
+                    kind=kind, archive=j['folder']==1, can_leave=can_leave, leave=False)
+
+    def load_dialogs(self, j):
+        if not self.ready(j, lambda: self.load_dialogs(j)): return
+        date, mid, peer = j['cursor']
+        req = TLRPC.TL_messages_getDialogs()
+        req.flags = 2; req.folder_id = j['folder']; req.limit = 100
+        req.offset_date = date; req.offset_id = mid; req.offset_peer = peer; req.hash = 0
+        if mid:
+            req.exclude_pinned = True; req.flags |= 1
+        def result(response, error):
+            if error or not hasattr(response, 'dialogs'):
+                return self.finish(j, 'Список чатов не загружен полностью: ' + str(error or 'неизвестный ответ'), True)
+            users = {int(u.id):u for u in response.users.toArray()}
+            groups = {int(c.id):c for c in response.chats.toArray()}
+            dates = {(peer_id(m.peer_id),int(m.id)):int(m.date) for m in response.messages.toArray() if getattr(m,'peer_id',None)}
+            rows = [d for d in response.dialogs.toArray() if isinstance(d, TLRPC.TL_dialog)]
+            cursor = None; marker = None
+            for d in rows:
+                c = self.describe(j, d, users, groups)
+                if c is None: continue
+                j['available'][c['did']] = c
+                top = int(d.top_message); ts = dates.get((c['did'], top), 0)
+                if top > 0 and ts > 0 and not bool(getattr(d,'pinned',False)):
+                    cursor = (ts, top, c['peer']); marker = (j['folder'],ts,top,c['did'])
+            self.message(j, 'Чатов загружено: %d\n%s' % (len(j['available']), 'Архив' if j['folder'] else 'Основной список'))
+            if not rows or isinstance(response, TLRPC.TL_messages_dialogs):
+                if j['folder'] == 0:
+                    j['folder'] = 1; j['cursor'] = (0,0,TLRPC.TL_inputPeerEmpty())
+                    return self.later(j, lambda: self.load_dialogs(j), 250)
+                if not j['available']: return self.finish(j, 'Нет поддерживаемых чатов')
+                j['phase'] = 'pick'; self.close(j); return self.picker(j)
+            if cursor is None or marker in j['cursor_seen']:
+                return self.finish(j, 'Пагинация списка чатов остановилась. Ничего не удалено.', True)
+            j['cursor_seen'].add(marker); j['cursor'] = cursor
+            self.later(j, lambda: self.load_dialogs(j), 250)
+        self.request(j, req, result, lambda: self.load_dialogs(j))
+
+    def label(self, activity, text, size=14):
+        t = TextView(activity); t.setText(text); t.setTextSize(size)
+        t.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        return t
+
+    def action(self, layout, activity, text, fn):
+        t = self.label(activity, text, 15)
+        t.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2))
+        t.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10))
+        t.setOnClickListener(OnClickListener(lambda *_: fn()))
+        layout.addView(t)
+        return t
+
+    def picker(self, j):
+        if not self.ready(j, lambda: self.picker(j)): return
         self.close(j)
-        if not j['ids']:
-            self.finish(j, 'Подходящих сообщений нет'); return
-        b = AlertDialogBuilder(j['activity'])
-        b.set_title('Подтверждение удаления')
-        b.set_message('Найдено собственных сообщений: %d. Удалить для всех? Восстановление невозможно.' % len(j['ids']))
+        a = j['activity']; root = LinearLayout(a); root.setOrientation(1)
+        pad = AndroidUtilities.dp(16); root.setPadding(pad,0,pad,0)
+        q = EditText(a); q.setSingleLine(True); q.setHint('Название или @username')
+        q.setText(j['query']); q.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        root.addView(q)
+        def find():
+            j['query'] = str(q.getText()).strip(); j['page'] = 0; self.picker(j)
+        self.action(root,a,'Найти / обновить поиск',find)
+        def choose_filter():
+            self.close(j); b = AlertDialogBuilder(a); b.set_title('Тип чатов')
+            def choose(d,i):
+                d.dismiss(); j['kind']=KINDS[i]; j['page']=0; self.picker(j)
+            b.set_items(list(KINDS),choose); b.set_negative_button('Назад',lambda d,w:self.picker(j))
+            b.set_on_cancel_listener(lambda d:self.picker(j)); b.show(); j['dialog']=b
+        self.action(root,a,'Фильтр: ' + j['kind'],choose_filter)
+        query = j['query'].casefold().lstrip('@')
+        items = [c for c in j['available'].values()
+                 if (j['kind']=='Все' or j['kind']==c['kind'] or (j['kind']=='Архив' and c['archive']))
+                 and (not query or query in (c['name']+' '+c['username']).casefold())]
+        items.sort(key=lambda c:(c['name'].casefold(),c['did']))
+        count = self.label(a,''); root.addView(count)
+        def update_count():
+            count.setText('Выбрано: %d из %d • найдено: %d • выход: %d' % (len(j['selected']),len(j['available']),len(items),len(j['leaves'])))
+        update_count()
+        def select_all():
+            ids={c['did'] for c in items}
+            if ids and ids.issubset(j['selected']):
+                j['selected'].difference_update(ids); j['leaves'].difference_update(ids)
+            else: j['selected'].update(ids)
+            self.picker(j)
+        self.action(root,a,'Выбрать / снять все по фильтру',select_all)
+        def reset():
+            j['selected'].clear(); j['leaves'].clear(); self.picker(j)
+        self.action(root,a,'Снять весь выбор',reset)
+        pages=max(1,(len(items)+PAGE-1)//PAGE); j['page']=min(j['page'],pages-1)
+        scroll=ScrollView(a); inner=LinearLayout(a); inner.setOrientation(1); scroll.addView(inner)
+        for c in items[j['page']*PAGE:(j['page']+1)*PAGE]:
+            cb=CheckBox(a); cb.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            cb.setText(c['name']+'  ·  '+c['kind']+('  ·  Архив' if c['archive'] else '')+('  ·  Выйти' if c['did'] in j['leaves'] else ''))
+            cb.setChecked(c['did'] in j['selected'])
+            def toggle(view, cid=c['did']):
+                if bool(view.isChecked()): j['selected'].add(cid)
+                else: j['selected'].discard(cid); j['leaves'].discard(cid)
+                update_count()
+            cb.setOnClickListener(OnClickListener(toggle)); inner.addView(cb)
+        root.addView(scroll,LinearLayout.LayoutParams(-1,AndroidUtilities.dp(220)))
+        def turn(n):
+            j['page']=max(0,min(pages-1,j['page']+n)); self.picker(j)
+        self.action(root,a,'‹ Назад   •   %d / %d   •   Далее ›' % (j['page']+1,pages),lambda:turn(1 if j['page']<pages-1 else -j['page']))
+        if j['page']>0: self.action(root,a,'Предыдущая страница',lambda:turn(-1))
+        def pick_period():
+            self.close(j); b=AlertDialogBuilder(a); b.set_title('Период удаления')
+            def choose(d,i):
+                d.dismiss(); j['period']=PERIODS[i]
+                if j['period']: j['leaves'].clear()
+                self.picker(j)
+            b.set_items(list(PERIOD_NAMES),choose); b.set_negative_button('Назад',lambda d,w:self.picker(j))
+            b.set_on_cancel_listener(lambda d:self.picker(j)); b.show(); j['dialog']=b
+        self.action(root,a,'Период: '+PERIOD_NAMES[PERIODS.index(j['period'])],pick_period)
+        self.action(root,a,'Настроить выход из групп и каналов',lambda:self.leave_picker(j))
+        b=AlertDialogBuilder(a); b.set_title('Массовая очистка'); b.set_view(root)
+        def next_step(d,w):
+            d.dismiss()
+            if not j['selected']:
+                BulletinHelper.show_info('Выберите хотя бы один чат'); return self.picker(j)
+            targets=[]
+            for c in j['available'].values():
+                if c['did'] in j['selected']:
+                    targets.append(dict(c,leave=c['did'] in j['leaves'] and j['period']==0))
+            self.guard(j,lambda:self.begin_scan(j,targets,j['period']))
+        b.set_positive_button('Предпросмотр',next_step)
+        b.set_negative_button('Отмена',lambda d,w:self.stop(j))
+        b.set_on_cancel_listener(lambda d:self.stop(j)); b.show(); j['dialog']=b
+
+    def leave_picker(self,j):
+        if j['period']:
+            return BulletinHelper.show_info('Выход доступен только при очистке за всё время')
+        choices=[c for c in j['available'].values() if c['did'] in j['selected'] and c['can_leave']]
+        if not choices: return BulletinHelper.show_info('Нет выбранных групп или каналов для выхода')
+        self.close(j); a=j['activity']; root=LinearLayout(a); root.setOrientation(1)
+        pad=AndroidUtilities.dp(16); root.setPadding(pad,0,pad,0)
+        self.action(root,a,'Выбрать все для выхода',lambda:self.set_leaves(j,choices,True))
+        self.action(root,a,'Не выходить ниоткуда',lambda:self.set_leaves(j,choices,False))
+        scroll=ScrollView(a); inner=LinearLayout(a); inner.setOrientation(1); scroll.addView(inner)
+        for c in choices:
+            cb=CheckBox(a); cb.setText(c['name']); cb.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            cb.setChecked(c['did'] in j['leaves'])
+            def toggle(v,cid=c['did']):
+                if v.isChecked(): j['leaves'].add(cid)
+                else: j['leaves'].discard(cid)
+            cb.setOnClickListener(OnClickListener(toggle)); inner.addView(cb)
+        root.addView(scroll,LinearLayout.LayoutParams(-1,AndroidUtilities.dp(250)))
+        b=AlertDialogBuilder(a); b.set_title('Удалить и выйти'); b.set_view(root)
+        b.set_positive_button('Готово',lambda d,w:self.picker(j)); b.set_on_cancel_listener(lambda d:self.picker(j))
+        b.show(); j['dialog']=b
+
+    def set_leaves(self,j,choices,value):
+        j['leaves']={c['did'] for c in choices} if value else set()
+        self.leave_picker(j)
+
+    def begin_scan(self,j,targets,days):
+        if not self.ready(j,lambda:self.begin_scan(j,targets,days)): return
+        now=int(cu.get_connections_manager(j['account']).getCurrentTime())
+        j.update(phase='scan',chats=targets,days=days,before=now+1,after=now-days*86400 if days else 0,pos=0)
+        for c in targets:
+            c.update(ids=set(),offset=0,scan_ok=False,confirmed=0,status='Ожидает',history=c['kind']=='Личные',skipped=0)
+        self.progress(j,'Поиск сообщений',False); self.scan(j)
+
+    def scan(self,j):
+        if not self.ready(j,lambda:self.scan(j)): return
+        if j['pos']>=len(j['chats']): return self.preview(j)
+        c=j['chats'][j['pos']]; peer=c['peer']
+        if c['history']:
+            req=TLRPC.TL_messages_getHistory(); req.peer=peer
+        else:
+            req=TLRPC.TL_messages_search(); req.peer=peer; req.q=''
+            req.from_id=TLRPC.TL_inputPeerSelf(); req.flags |= 1
+            req.filter=TLRPC.TL_inputMessagesFilterEmpty()
+            req.min_date=j['after']; req.max_date=j['before']
+        req.limit=100; req.offset_id=c['offset']; req.hash=0
+        self.message(j,'Чат %d / %d • %s\nНайдено: %d • Проверено: %d' % (j['pos']+1,len(j['chats']),c['name'],j['found'],j['scanned']))
+        def result(response,error):
+            if error or not hasattr(response,'messages'):
+                if error and not c['history'] and error in ('FROM_ID_INVALID','PEER_ID_INVALID','SEARCH_QUERY_EMPTY'):
+                    c['history']=True; c['offset']=0
+                    return self.later(j,lambda:self.scan(j),j['delay'])
+                return self.scan_error(j,c,error or 'Не удалось прочитать сообщения')
+            rows=list(response.messages.toArray())
+            if not rows: return self.scan_done(j,c)
+            mids=[]; reached=False
+            for m in rows:
+                mid=int(m.id)
+                if mid<=0 or (c['offset'] and mid>=c['offset']): continue
+                mids.append(mid); j['scanned']+=1
+                date=int(getattr(m,'date',0))
+                if c['history'] and date and date<j['after']: reached=True
+                if own_message(m,j['uid'],peer) and j['after']<=date<j['before'] and mid not in c['ids']:
+                    c['ids'].add(mid); j['found']+=1
+            if not mids: return self.scan_error(j,c,'Пагинация истории остановилась')
+            c['offset']=min(mids)
+            if reached: return self.scan_done(j,c)
+            self.later(j,lambda:self.scan(j),max(150,j['delay']//2))
+        self.request(j,req,result,lambda:self.scan(j))
+
+    def scan_done(self,j,c):
+        c['scan_ok']=True; c['status']='Найдено: %d' % len(c['ids'])
+        j['pos']+=1; self.later(j,lambda:self.scan(j),150)
+
+    def scan_error(self,j,c,error):
+        j['found']-=len(c['ids']); c['ids'].clear(); c['leave']=False
+        c['status']='Поиск: '+str(error); j['errors'].append(c)
+        j['pos']+=1; self.later(j,lambda:self.scan(j),j['delay'])
+
+    def summary(self,j):
+        return 'Найдено: %d • Принято сервером: %d\nЧаты: %d / %d • Ошибки: %d\nВыходов: %d • Время: %d с' % (j['found'],j['confirmed'],j['finished'],len(j['chats']),len(j['errors']),j['left'],int(time.monotonic()-j['started']))
+
+    def report_text(self,j):
+        return '\n'.join('%s: %s' % (c['name'],c.get('status','Ожидает')) for c in j['chats'])
+
+    def preview(self,j):
+        self.close(j); j['phase']='preview'
+        valid=[c for c in j['chats'] if c['scan_ok']]
+        j['total']=sum(len(c['ids']) for c in valid)
+        # Leave is never performed after a failed scan, on anonymous/channel posts, or with a partial period.
+        # A chat with no verified own messages is not left automatically.
+        for c in valid:
+            if not c['ids'] or c['kind']=='Каналы': c['leave']=False
+        leave_count=sum(1 for c in valid if c['leave'])
+        if not j['total']: return self.finish(j,'Подтверждённых собственных сообщений нет')
+        a=j['activity']; root=LinearLayout(a); root.setOrientation(1)
+        pad=AndroidUtilities.dp(16); root.setPadding(pad,0,pad,0)
+        root.addView(self.label(a,'%d сообщений • %d чатов • выход из %d\nУдаление необратимо. Чужие сообщения и анонимные публикации не затрагиваются. Каналы без подтверждаемого авторства не очищаются.' % (j['total'],len(valid),leave_count)))
+        scroll=ScrollView(a); detail=self.label(a,self.report_text(j)+'\n\nВыход:\n'+('\n'.join(c['name'] for c in valid if c['leave']) or 'Нет'))
+        scroll.addView(detail); root.addView(scroll,LinearLayout.LayoutParams(-1,AndroidUtilities.dp(220)))
+        b=AlertDialogBuilder(a); b.set_title('Подтверждение удаления'); b.set_view(root)
         def confirm(d,w):
             d.dismiss()
-            if self.job is not j: return
-            j['remaining'] = sorted(j['ids'], reverse=True)
-            self.progress(j, 'Удаление сообщений', 'Подтверждено: 0', True)
-            self.delete_next(j)
-        b.set_positive_button('Удалить', confirm)
-        b.set_negative_button('Отмена', lambda d,w: self.stop(j))
-        b.set_on_cancel_listener(lambda d: self.stop(j))
-        b.show(); j['dialog'] = b
+            if self.job is not j or j['phase']!='preview' or not self.ready(j,lambda:None): return
+            j.update(phase='delete',pos=0,progress=0,target=0,animating=False,remove_started=time.monotonic())
+            for c in valid: c['remaining']=sorted(c['ids'],reverse=True)
+            self.guard(j,lambda:(self.progress(j,'Удаление сообщений',True),self.delete_next(j)))
+        b.set_positive_button('Удалить навсегда',confirm)
+        b.set_negative_button('Отмена',lambda d,w:self.stop(j))
+        b.set_on_cancel_listener(lambda d:self.stop(j)); b.show(); j['dialog']=b
 
-    def delete_next(self, j):
+    def delete_next(self,j):
+        if not self.ready(j,lambda:self.delete_next(j)): return
+        if j['pos']>=len(j['chats']): return self.finish(j,'Готово' if not j['errors'] else 'Завершено с ошибками')
+        c=j['chats'][j['pos']]
+        if not c['scan_ok']:
+            j['pos']+=1; return self.later(j,lambda:self.delete_next(j),0)
+        if not c['remaining']:
+            if c['leave'] and c['confirmed']==len(c['ids']) and c['confirmed']>0: return self.leave(j,c)
+            return self.chat_done(j,c)
+        peer=c['peer']; chunk=c['remaining'][:100]
+        if isinstance(peer,TLRPC.TL_inputPeerChannel):
+            req=TLRPC.TL_channels_deleteMessages(); req.channel=input_channel(peer)
+        else:
+            req=TLRPC.TL_messages_deleteMessages(); req.revoke=True
+        for mid in chunk: req.id.add(Integer(mid))
+        def result(response,error):
+            if error or not isinstance(response,TLRPC.TL_messages_affectedMessages):
+                return self.delete_error(j,c,error or 'Неожиданный ответ сервера')
+            try:
+                if isinstance(peer,TLRPC.TL_inputPeerChannel):
+                    update=TLRPC.TL_updateDeleteChannelMessages(); update.channel_id=peer.channel_id
+                else: update=TLRPC.TL_updateDeleteMessages()
+                for mid in chunk: update.messages.add(Integer(mid))
+                update.pts=response.pts; update.pts_count=response.pts_count
+                env=TLRPC.TL_updateShort(); env.update=update
+                env.date=cu.get_connections_manager(j['account']).getCurrentTime()
+                self.sync(j,env)
+            except Exception as e: log('TL MD sync: '+str(e))
+            c['confirmed']+=len(chunk); j['confirmed']+=len(chunk); del c['remaining'][:len(chunk)]
+            c['status']='Принято: %d / %d' % (c['confirmed'],len(c['ids']))
+            if j['stopped']: return self.finish(j,'Остановлено')
+            if not self.valid_account(j): return self.finish(j,'Аккаунт изменился',True)
+            pct=int(100*j['confirmed']/max(1,j['total'])); self.animate_progress(j,pct)
+            s='%d / %d • %d%%\nЧат %d / %d • %s' % (j['confirmed'],j['total'],pct,j['pos']+1,len(j['chats']),c['name'])
+            if j['details']:
+                elapsed=time.monotonic()-j['remove_started']
+                eta=int((j['total']-j['confirmed'])*elapsed/max(1,j['confirmed']))
+                s+='\n'+self.summary(j)+'\nПримерно осталось: %d с' % eta
+            self.message(j,s); self.later(j,lambda:self.delete_next(j),j['delay'])
+        self.request(j,req,result,lambda:self.delete_next(j),True)
+
+    def sync(self,j,updates):
+        mc=cu.get_messages_controller(j['account'])
+        def apply():
+            try: mc.processUpdates(updates,False)
+            except Exception as e: log('TL MD processUpdates: '+str(e))
+        cu.run_on_queue(apply)
+
+    def leave(self,j,c):
+        if not self.ready(j,lambda:self.leave(j,c)): return
+        if not c['can_leave'] or not c['scan_ok'] or not c['confirmed'] or c['remaining'] or j['days']:
+            return self.chat_done(j,c)
+        peer=c['peer']
+        # Re-check current membership/ownership before an irreversible leave.
+        mc=cu.get_messages_controller(j['account']); chat=mc.getChat(-c['did'])
+        if chat is None or getattr(chat,'creator',False) or getattr(chat,'left',False):
+            return self.delete_error(j,c,'Выход пропущен: членство или владелец не подтверждены')
+        if isinstance(peer,TLRPC.TL_inputPeerChannel):
+            req=TLRPC.TL_channels_leaveChannel(); req.channel=input_channel(peer)
+        elif isinstance(peer,TLRPC.TL_inputPeerChat):
+            req=TLRPC.TL_messages_deleteChatUser(); req.chat_id=peer.chat_id
+            req.user_id=TLRPC.TL_inputUserSelf(); req.revoke_history=False
+        else: return self.chat_done(j,c)
+        self.message(j,'Выход: '+c['name']+'\n'+self.summary(j))
+        def result(response,error):
+            if error or not isinstance(response,TLRPC.Updates): return self.delete_error(j,c,error or 'Не удалось подтвердить выход')
+            self.sync(j,response); j['left']+=1; c['leave']=False
+            self.chat_done(j,c,True)
+        self.request(j,req,result,lambda:self.leave(j,c),True)
+
+    def chat_done(self,j,c,left=False):
+        c['status']='Принято: %d / %d%s' % (c['confirmed'],len(c['ids']),' • выход подтверждён' if left else '')
+        j['finished']+=1; j['pos']+=1
+        self.later(j,lambda:self.delete_next(j),j['delay'])
+
+    def delete_error(self,j,c,error):
+        c['status']='Принято: %d / %d • %s' % (c['confirmed'],len(c['ids']),str(error))
+        c['leave']=False; j['errors'].append(c); j['pos']+=1
+        self.later(j,lambda:self.delete_next(j),j['delay'])
+
+    def stop_current(self):
+        if self.job: self.stop(self.job)
+        else: BulletinHelper.show_info('Активных операций нет')
+
+    def stop(self,j):
         if self.job is not j: return
-        if j['stopped'] or not j['remaining']:
-            self.finish(j, ('Остановлено' if j['stopped'] else 'Завершено') + '. Сервер принял удаление %d сообщений.' % j['confirmed']); return
-        try:
-            chunk = j['remaining'][:100]
-            peer = j['peer']
-            if isinstance(peer, TLRPC.TL_inputPeerChannel):
-                req = TLRPC.TL_channels_deleteMessages()
-                channel = TLRPC.TL_inputChannel()
-                channel.channel_id = peer.channel_id; channel.access_hash = peer.access_hash
-                req.channel = channel
-            elif isinstance(peer, (TLRPC.TL_inputPeerUser, TLRPC.TL_inputPeerChat, TLRPC.TL_inputPeerSelf)):
-                req = TLRPC.TL_messages_deleteMessages(); req.revoke = True
-            else: raise ValueError('Неподдерживаемый тип чата')
-            for mid in chunk: req.id.add(Integer(mid))
-            def result(response, error):
-                j['pending'] = False
-                if error or not isinstance(response, TLRPC.TL_messages_affectedMessages):
-                    self.finish(j, 'Удаление прервано. Подтверждено: %d. %s' % (j['confirmed'], str(error.text if error else 'Неизвестный ответ')), True); return
-                # Feed the acknowledged deletion into Telegram's normal update pipeline.
-                # Its pts bookkeeping handles duplicates and gaps without a second delete RPC.
-                try:
-                    if isinstance(peer, TLRPC.TL_inputPeerChannel):
-                        update = TLRPC.TL_updateDeleteChannelMessages()
-                        update.channel_id = peer.channel_id
-                    else:
-                        update = TLRPC.TL_updateDeleteMessages()
-                    for mid in chunk:
-                        update.messages.add(Integer(mid))
-                    update.pts = response.pts
-                    update.pts_count = response.pts_count
-                    envelope = TLRPC.TL_updateShort()
-                    envelope.update = update
-                    envelope.date = cu.get_connections_manager(j['account']).getCurrentTime()
-                    mc = cu.get_messages_controller(j['account'])
-                    cu.run_on_queue(lambda: self.apply_delete_update(mc, envelope))
-                except Exception as sync_error:
-                    log('TL Messages Deleter: update sync: ' + str(sync_error))
-                j['confirmed'] += len(chunk)
-                del j['remaining'][:len(chunk)]
-                if j['dialog']:
-                    j['dialog'].set_progress(int(100*j['confirmed']/len(j['ids'])))
-                    j['dialog'].set_message('Подтверждено: %d / %d' % (j['confirmed'], len(j['ids'])))
-                run_on_ui_thread(lambda: self.delete_next(j), 400)
-            j['pending'] = True
-            self.request(j, req, result)
-        except Exception as e:
-            j['pending'] = False
-            self.finish(j, 'Подтверждено: %d. %s' % (j['confirmed'], str(e)), True)
+        j['stopped']=True
+        if j['pending']:
+            self.close(j)
+            if self.active: BulletinHelper.show_info('Остановка после ответа на текущий запрос')
+        else: self.finish(j,'Остановлено')
 
-    def apply_delete_update(self, mc, envelope):
+    def show_last(self):
         try:
-            mc.processUpdates(envelope, False)
-        except Exception as e:
-            log('TL Messages Deleter: processUpdates: ' + str(e))
+            _,a,_,_=self.screen()
+            self.report_dialog(a,'Последний результат',self.last)
+        except Exception: BulletinHelper.show_info(self.last[:200])
+
+    def report_dialog(self,a,title,text):
+        scroll=ScrollView(a); t=self.label(a,text); pad=AndroidUtilities.dp(16)
+        t.setPadding(pad,0,pad,pad); scroll.addView(t)
+        b=AlertDialogBuilder(a); b.set_title(title); b.set_view(scroll)
+        b.set_positive_button('Закрыть',lambda d,w:d.dismiss()); b.show()
+
+    def finish(self,j,msg,error=False):
+        if self.job is not j: return
+        self.job=None; self.close(j)
+        if j['chats']:
+            self.last=msg+'\n'+self.summary(j)+'\n\n'+self.report_text(j)
+            self.retry_chats=[dict(c,leave=False) for c in j['chats'] if c in j['errors'] or (j['phase']=='delete' and not c.get('status','').startswith('Принято: %d / %d' % (len(c.get('ids',[])),len(c.get('ids',[])))))]
+            self.retry_account=j['account']; self.retry_uid=j['uid']; self.retry_days=j.get('days',0)
+        else: self.last=msg
+        if not self.active: return
+        try: self.report_dialog(j['activity'],'Результат очистки',self.last)
+        except Exception: (BulletinHelper.show_error if error else BulletinHelper.show_info)(msg)
+
+    def retry_failed(self):
+        try:
+            if self.job: return BulletinHelper.show_info('Операция уже выполняется')
+            _,a,account,uid=self.screen()
+            if account!=self.retry_account or uid!=self.retry_uid or not self.retry_chats:
+                return BulletinHelper.show_info('Нет проблемных чатов для этого аккаунта')
+            j=self.new_job(a,account,uid)
+            self.guard(j,lambda:self.begin_scan(j,[dict(c,leave=False) for c in self.retry_chats],self.retry_days))
+        except Exception as e: BulletinHelper.show_error(str(e))
+
+    def animate_progress(self, j, target):
+        j['target'] = max(j['target'], min(100, target))
+        if j['animating']: return
+        def step():
+            if not j['dialog'] or j['stopped'] or j['phase'] != 'delete':
+                j['animating'] = False; return
+            diff = j['target'] - j['progress']
+            j['progress'] += (max(1, (diff+2)//3) if j['animation'] and diff > 0 else max(0, diff))
+            try: j['dialog'].set_progress(j['progress'])
+            except Exception as e: log('TL MD progress: ' + str(e))
+            if j['progress'] < j['target']: self.later(j, step, 45)
+            else: j['animating'] = False
+        j['animating'] = True
+        step()
+
