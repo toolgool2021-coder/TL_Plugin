@@ -58,6 +58,7 @@ class QuickReplyPlugin(BasePlugin):
         self.watched = None
         self.bound = None
         self.margin_state = None
+        self.native_margin_before = None
         self.menu_center = None
         self.menu_radius = 0
         self.preview = None
@@ -277,6 +278,9 @@ class QuickReplyPlugin(BasePlugin):
         self.touch_start = None
         self.dragged = False
         self.close_menu(False)
+        for host, panel in list(self.closing_panels):
+            panel.animate().cancel()
+            self.remove_panel(host, panel)
 
     def schedule_attach(self, fragment):
         if self.active:
@@ -398,14 +402,18 @@ class QuickReplyPlugin(BasePlugin):
 
     def before_native_margin(self, param):
         if self.active and self.bound is not None and self.same(param.thisObject, self.bound[1]):
-            # Give Telegram its original margin before it recomputes the native value.
+            # Restore the native value for Telegram's calculation, while
+            # remembering the prior effective margin to avoid redundant layouts.
+            self.native_margin_before = self.margin_state
             self.restore_margin(False)
 
     def after_native_margin(self, param):
+        previous = self.native_margin_before
+        self.native_margin_before = None
         if self.active and self.bound is not None and self.same(param.thisObject, self.bound[1]):
-            self.apply_margin(param.thisObject)
+            self.apply_margin(param.thisObject, previous)
 
-    def apply_margin(self, composer):
+    def apply_margin(self, composer, previous=None):
         if self.bound is None or not self.same(composer, self.bound[1]):
             return
         try:
@@ -431,13 +439,17 @@ class QuickReplyPlugin(BasePlugin):
             self.margin_state = (edit, baseline, desired)
             if current != desired:
                 params.rightMargin = desired
-                edit.setLayoutParams(params)
+                unchanged = (previous is not None and self.same(previous[0], edit)
+                             and previous[1] == baseline and previous[2] == desired)
+                if not unchanged:
+                    edit.setLayoutParams(params)
         except Exception:
             self.log_exception("Could not reserve composer space")
 
     def unbind_button(self):
         record = self.bound
         self.bound = None
+        self.native_margin_before = None
         self.restore_margin()
         if record is None:
             return
@@ -571,7 +583,7 @@ class QuickReplyPlugin(BasePlugin):
                 self.release_parent(button)
                 if gesture is not None and dragged and 0 <= chosen < len(snapshot):
                     self.insert_reply(gesture, chosen, snapshot[chosen])
-                elif gesture is not None and not had_menu and not dragged:
+                elif gesture is not None and not had_menu:
                     self.show_fallback(fragment, composer, gesture)
             elif action in (MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN,
                             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_OUTSIDE):
