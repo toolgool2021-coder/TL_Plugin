@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-11T16:12:59.671356+00:00",
+  "generated_at": "2026-12-12T01:04:26.207711+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -298,7 +298,7 @@
       "id": "tl_quick_reply",
       "name": "TL Quick Reply",
       "description": "Шесть ответов, которые можно выбрать жестом рядом с полем ввода. / Choose one of six saved replies with a gesture beside the message field.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "@Toolgool",
       "min_version": "13.1.1",
       "max_version": "",
@@ -310,19 +310,47 @@
       ],
       "icon": "TLplugins/9",
       "metadata": {
-        "__changelog__": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
+        "__changelog__": "1.0.1: Event-driven chat binding, native composer spacing, radial gesture fixes and safer draft handling. / 1.0.1: Подключение по событиям чата, отступ поля ввода, исправление жестов и безопасная работа с черновиками.",
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3"
       },
       "path": "plugin/tl_quick_reply.plugin",
       "filename": "tl_quick_reply.plugin",
-      "date": "2026-12-04T08:49:33+06:00",
-      "message": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
-      "size": 35930,
+      "date": "2026-12-12T07:04:10+06:00",
+      "message": "1.0.1: Event-driven chat binding, native composer spacing, radial gesture fixes and safer draft handling. / 1.0.1: Подключение по событиям чата, отступ поля ввода, исправление жестов и безопасная работа с черновиками.",
+      "size": 43489,
       "current": true,
       "added_date": "2026-12-01T18:55:34+06:00",
-      "history": [],
-      "version_count": 1
+      "history": [
+        {
+          "id": "tl_quick_reply",
+          "name": "TL Quick Reply",
+          "description": "Шесть ответов, которые можно выбрать жестом рядом с полем ввода. / Choose one of six saved replies with a gesture beside the message field.",
+          "version": "1.0.0",
+          "author": "@Toolgool",
+          "min_version": "13.1.1",
+          "max_version": "",
+          "deprecated": false,
+          "experimental": false,
+          "categories": [
+            "chats",
+            "tools"
+          ],
+          "icon": "TLplugins/9",
+          "metadata": {
+            "__changelog__": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
+            "__app_version__": ">=13.1.1",
+            "__sdk_version__": ">=1.4.4.3"
+          },
+          "path": "history/tl_quick_reply/1.0.0.plugin",
+          "filename": "tl_quick_reply-1.0.0.plugin",
+          "date": "2026-12-04T08:49:33+06:00",
+          "message": "1.0.0: Restored stable button placement and improved reattachment after returning to a chat. / 1.0.0: Возвращено стабильное расположение кнопки и улучшено повторное подключение при возврате в чат.",
+          "size": 35928,
+          "current": false
+        }
+      ],
+      "version_count": 2
     },
     {
       "id": "tl_reactions_cleaner",
