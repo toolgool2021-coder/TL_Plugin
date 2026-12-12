@@ -157,13 +157,13 @@ class TLMessagesDeleter(BasePlugin):
             _, activity, account, uid = self.screen(context)
             j = self.new_job(activity, account, uid)
             j.update(phase='dialogs', folder=0, cursor=(0, 0, TLRPC.TL_inputPeerEmpty()),
-                     cursor_seen=set(), available={}, selected=set(), leaves=set(), page=0,
+                     cursor_seen=set(), available={}, omitted=set(), selected=set(), leaves=set(), page=0,
                      query='', kind='Все', period=self.option('period', 4, PERIODS))
             self.guard(j, lambda: (self.progress(j, 'Загрузка чатов', False), self.load_dialogs(j)))
         except Exception as e: BulletinHelper.show_error(str(e))
 
     def guard(self, j, fn):
-        if self.job is not j: return
+        if j is None or self.job is not j: return
         try: fn()
         except Exception as e:
             log('TL Messages Deleter: ' + str(e))
@@ -192,10 +192,9 @@ class TLMessagesDeleter(BasePlugin):
         b = AlertDialogBuilder(j['activity'], AlertDialogBuilder.ALERT_TYPE_LOADING if determinate else AlertDialogBuilder.ALERT_TYPE_SPINNER)
         b.set_title(title); b.set_message('Подготовка…')
         b.set_negative_button('Остановить', lambda d,w: self.stop(j))
-        b.set_cancelable(False)
         if j['phase'] in ('scan', 'delete'):
-            b.set_neutral_button('Пауза', lambda d,w: self.toggle_pause(j))
-        b.show(); j['dialog'] = b
+            b.set_neutral_button('Продолжить' if j['paused'] else 'Пауза', lambda d,w: self.guard(j,lambda:self.toggle_pause(j)))
+        b.show(); b.set_cancelable(False); j['dialog'] = b
         if determinate:
             try: b.set_progress(j['progress'])
             except Exception: pass
@@ -310,13 +309,19 @@ class TLMessagesDeleter(BasePlugin):
                 return self.finish(j, 'Список чатов не загружен полностью: ' + str(error or 'неизвестный ответ'), True)
             users = {int(u.id):u for u in response.users.toArray()}
             groups = {int(c.id):c for c in response.chats.toArray()}
+            try:
+                mc=cu.get_messages_controller(j['account'])
+                mc.putUsers(response.users,False); mc.putChats(response.chats,False)
+            except Exception as e: log('TL MD cache: '+str(e))
             dates = {(peer_id(m.peer_id),int(m.id)):int(m.date) for m in response.messages.toArray() if getattr(m,'peer_id',None)}
             rows = [d for d in response.dialogs.toArray() if isinstance(d, TLRPC.TL_dialog)]
             cursor = None; marker = None
             for d in rows:
                 c = self.describe(j, d, users, groups)
-                if c is None: continue
+                if c is None:
+                    j['omitted'].add(peer_id(d.peer)); continue
                 j['available'][c['did']] = c
+                j['omitted'].discard(c['did'])
                 top = int(d.top_message); ts = dates.get((c['did'], top), 0)
                 if top > 0 and ts > 0 and not bool(getattr(d,'pinned',False)):
                     cursor = (ts, top, c['peer']); marker = (j['folder'],ts,top,c['did'])
@@ -342,7 +347,7 @@ class TLMessagesDeleter(BasePlugin):
         t = self.label(activity, text, 15)
         t.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2))
         t.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10))
-        t.setOnClickListener(OnClickListener(lambda *_: fn()))
+        t.setOnClickListener(OnClickListener(lambda *_: self.guard(self.job,fn) if self.job else None))
         layout.addView(t)
         return t
 
@@ -371,7 +376,7 @@ class TLMessagesDeleter(BasePlugin):
         items.sort(key=lambda c:(c['name'].casefold(),c['did']))
         count = self.label(a,''); root.addView(count)
         def update_count():
-            count.setText('Выбрано: %d из %d • найдено: %d • выход: %d' % (len(j['selected']),len(j['available']),len(items),len(j['leaves'])))
+            count.setText('Выбрано: %d из %d • найдено: %d • выход: %d%s' % (len(j['selected']),len(j['available']),len(items),len(j['leaves']), ('\nНеподдерживаемых: %d' % len(j['omitted'])) if j['omitted'] else ''))
         update_count()
         def select_all():
             ids={c['did'] for c in items}
@@ -397,8 +402,10 @@ class TLMessagesDeleter(BasePlugin):
         root.addView(scroll,LinearLayout.LayoutParams(-1,AndroidUtilities.dp(220)))
         def turn(n):
             j['page']=max(0,min(pages-1,j['page']+n)); self.picker(j)
-        self.action(root,a,'‹ Назад   •   %d / %d   •   Далее ›' % (j['page']+1,pages),lambda:turn(1 if j['page']<pages-1 else -j['page']))
-        if j['page']>0: self.action(root,a,'Предыдущая страница',lambda:turn(-1))
+        nav=LinearLayout(a); nav.setOrientation(0); root.addView(nav)
+        if j['page']>0: self.action(nav,a,'‹ Назад    ',lambda:turn(-1))
+        nav.addView(self.label(a,'  %d / %d  ' % (j['page']+1,pages)))
+        if j['page']+1<pages: self.action(nav,a,'    Далее ›',lambda:turn(1))
         def pick_period():
             self.close(j); b=AlertDialogBuilder(a); b.set_title('Период удаления')
             def choose(d,i):
@@ -515,9 +522,9 @@ class TLMessagesDeleter(BasePlugin):
         # Leave is never performed after a failed scan, on anonymous/channel posts, or with a partial period.
         # A chat with no verified own messages is not left automatically.
         for c in valid:
-            if not c['ids'] or c['kind']=='Каналы': c['leave']=False
+            if not c['ids']: c['leave']=False
         leave_count=sum(1 for c in valid if c['leave'])
-        if not j['total']: return self.finish(j,'Подтверждённых собственных сообщений нет')
+        if not j['total']: return self.finish(j,'Подтверждённых собственных сообщений нет' if not j['errors'] else 'Поиск завершён с ошибками; удаление не начато',bool(j['errors']))
         a=j['activity']; root=LinearLayout(a); root.setOrientation(1)
         pad=AndroidUtilities.dp(16); root.setPadding(pad,0,pad,0)
         root.addView(self.label(a,'%d сообщений • %d чатов • выход из %d\nУдаление необратимо. Чужие сообщения и анонимные публикации не затрагиваются. Каналы без подтверждаемого авторства не очищаются.' % (j['total'],len(valid),leave_count)))
@@ -536,7 +543,11 @@ class TLMessagesDeleter(BasePlugin):
 
     def delete_next(self,j):
         if not self.ready(j,lambda:self.delete_next(j)): return
-        if j['pos']>=len(j['chats']): return self.finish(j,'Готово' if not j['errors'] else 'Завершено с ошибками')
+        if j['pos']>=len(j['chats']):
+            if j['confirmed']==j['total'] and j['progress']<100 and j['dialog']:
+                self.animate_progress(j,100)
+                return self.later(j,lambda:self.delete_next(j),200)
+            return self.finish(j,'Готово' if not j['errors'] else 'Завершено с ошибками')
         c=j['chats'][j['pos']]
         if not c['scan_ok']:
             j['pos']+=1; return self.later(j,lambda:self.delete_next(j),0)
@@ -643,7 +654,7 @@ class TLMessagesDeleter(BasePlugin):
         self.job=None; self.close(j)
         if j['chats']:
             self.last=msg+'\n'+self.summary(j)+'\n\n'+self.report_text(j)
-            self.retry_chats=[dict(c,leave=False) for c in j['chats'] if c in j['errors'] or (j['phase']=='delete' and not c.get('status','').startswith('Принято: %d / %d' % (len(c.get('ids',[])),len(c.get('ids',[])))))]
+            self.retry_chats=[dict(c,leave=False) for c in j['chats'] if c in j['errors'] or (j['phase'] in ('scan','delete') and (not c.get('scan_ok') or c.get('confirmed',0)<len(c.get('ids',[]))))]
             self.retry_account=j['account']; self.retry_uid=j['uid']; self.retry_days=j.get('days',0)
         else: self.last=msg
         if not self.active: return
