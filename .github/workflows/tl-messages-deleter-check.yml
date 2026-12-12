@@ -1,0 +1,58 @@
+name: TL Messages Deleter checks
+on:
+  push:
+    branches: [feature/messages-deleter-2]
+  pull_request:
+    paths:
+      - plugin/TL_Messages_Deleter.plugin
+      - .github/workflows/tl-messages-deleter-check.yml
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile and check isolated safety logic
+        run: |
+          python -m py_compile plugin/TL_Messages_Deleter.plugin
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          from types import SimpleNamespace
+          path = Path("plugin/TL_Messages_Deleter.plugin")
+          tree = ast.parse(path.read_text(encoding="utf-8"))
+          names = ("TL_message", "TL_peerUser", "TL_peerChat", "TL_peerChannel", "TL_inputPeerUser", "TL_inputPeerSelf", "TL_inputPeerChat", "TL_inputPeerChannel")
+          rpc = SimpleNamespace(**{n:type(n,(),{}) for n in names})
+          env = {"TLRPC":rpc}
+          functions = [n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"own_message","peer_id","supported"}]
+          exec(compile(ast.Module(body=functions,type_ignores=[]),str(path),"exec"),env)
+          def obj(name,**kw):
+              v=getattr(rpc,name)()
+              for k,x in kw.items(): setattr(v,k,x)
+              return v
+          own=env["own_message"]
+          user=obj("TL_inputPeerUser")
+          group=obj("TL_inputPeerChannel")
+          me=obj("TL_peerUser",user_id=10)
+          other=obj("TL_peerUser",user_id=11)
+          message=lambda sender,out=True,post=False:obj("TL_message",out=out,post=post,from_id=sender)
+          assert own(message(me),10,group)
+          assert not own(message(other),10,group)
+          assert not own(message(me,out=False),10,group)
+          assert not own(message(me,post=True),10,group)
+          assert not own(message(None),10,group)
+          assert own(message(None),10,user)
+          assert not own(message(obj("TL_peerChannel",channel_id=10)),10,group)
+          assert not own(SimpleNamespace(out=True,post=False,from_id=me),10,user)
+          assert env["peer_id"](me)==10
+          assert env["peer_id"](obj("TL_peerChat",chat_id=50))==-50
+          assert env["peer_id"](obj("TL_peerChannel",channel_id=50))==-50
+          assert env["peer_id"](object())==0
+          assert env["supported"](user) and env["supported"](group)
+          assert not env["supported"](object())
+          print("Syntax and isolated ownership/peer checks passed")
+          PY
