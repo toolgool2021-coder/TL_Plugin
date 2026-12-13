@@ -446,7 +446,7 @@ class TLMessagesDeleter(BasePlugin):
             b.set_on_cancel_listener(lambda d:self.picker(j)); b.show(); j['dialog']=b
         short_period=('24 часа','7 дней','30 дней','90 дней','Всё время')[PERIODS.index(j['period'])]
         self.action(footer,a,short_period+' ▾',pick_period,True,True)
-        self.action(footer,a,'Выход: '+str(len(j['leaves'])),lambda:self.leave_picker(j),True,True)
+        leave_button=self.action(footer,a,'Выход: '+str(len(j['leaves'])),lambda:self.leave_picker(j),True,True)
         state={'items':[],'pages':1}
         def filtered():
             query=j['query'].casefold().lstrip('@')
@@ -460,6 +460,7 @@ class TLMessagesDeleter(BasePlugin):
                          ('  •  Пропущено: %d' % len(j['omitted'])) if j['omitted'] else ''))
             ids={c['did'] for c in state['items']}
             all_button.setText('Снять все' if ids and ids.issubset(j['selected']) else 'Выбрать все')
+            leave_button.setText('Выход: '+str(len(j['leaves'])))
         def render():
             items=filtered(); state['items']=items
             pages=max(1,(len(items)+PAGE-1)//PAGE); state['pages']=pages
