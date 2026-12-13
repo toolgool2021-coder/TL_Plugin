@@ -8,6 +8,22 @@ from org.telegram.tgnet import TLRPC
 from org.telegram.messenger import UserConfig, AndroidUtilities
 from org.telegram.ui.ActionBar import Theme
 from android.widget import LinearLayout, ScrollView, TextView, EditText, CheckBox
+from android.content.res import ColorStateList
+from android.graphics import Typeface
+from android.graphics.drawable import GradientDrawable
+from android.view import Gravity
+from android.text import TextUtils
+try:
+    from java import dynamic_proxy
+    from android.text import TextWatcher
+    class QueryWatcher(dynamic_proxy(TextWatcher)):
+        def __init__(self, callback):
+            super().__init__(); self.callback=callback
+        def beforeTextChanged(self, s, start, count, after): pass
+        def onTextChanged(self, s, start, before, count): self.callback(str(s))
+        def afterTextChanged(self, s): pass
+except Exception:
+    QueryWatcher=None
 from java.lang import Integer
 import time
 import re
@@ -108,7 +124,9 @@ class TLMessagesDeleter(BasePlugin):
         f = cu.get_last_fragment()
         if not f or not f.getParentActivity(): raise ValueError('Нет открытого окна Telegram')
         a = int(UserConfig.selectedAccount)
-        if context and context.get('account') is not None and int(context['account']) != a:
+        # exteraGram supplies a Java HashMap, not a Python dict.
+        raw_account = context.get('account') if context is not None else None
+        if raw_account is not None and int(raw_account) >= 0 and int(raw_account) != a:
             raise ValueError('Аккаунт изменился')
         u = cu.get_user_config(a).getCurrentUser()
         if not u: raise ValueError('Аккаунт не авторизован')
@@ -294,7 +312,7 @@ class TLMessagesDeleter(BasePlugin):
             name = str(getattr(obj, 'title', '') or '')
             can_leave = not bool(getattr(obj, 'creator', False))
         return dict(did=did, peer=peer, name=name or str(did), username=str(getattr(obj,'username','') or ''),
-                    kind=kind, archive=j['folder']==1, can_leave=can_leave, leave=False)
+                    kind=kind, archive=j['folder']==1, can_leave=can_leave, leave=False, top_date=0)
 
     def load_dialogs(self, j):
         if not self.ready(j, lambda: self.load_dialogs(j)): return
@@ -323,6 +341,7 @@ class TLMessagesDeleter(BasePlugin):
                 j['available'][c['did']] = c
                 j['omitted'].discard(c['did'])
                 top = int(d.top_message); ts = dates.get((c['did'], top), 0)
+                c['top_date'] = ts
                 if top > 0 and ts > 0 and not bool(getattr(d,'pinned',False)):
                     cursor = (ts, top, c['peer']); marker = (j['folder'],ts,top,c['did'])
             self.message(j, 'Чатов загружено: %d\n%s' % (len(j['available']), 'Архив' if j['folder'] else 'Основной список'))
@@ -338,74 +357,85 @@ class TLMessagesDeleter(BasePlugin):
             self.later(j, lambda: self.load_dialogs(j), 250)
         self.request(j, req, result, lambda: self.load_dialogs(j))
 
-    def label(self, activity, text, size=14):
-        t = TextView(activity); t.setText(text); t.setTextSize(size)
-        t.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+    def color(self, key, fallback):
+        try: return int(Theme.getColor(getattr(Theme,key)))
+        except Exception: return fallback
+
+    def dp(self,n):
+        return AndroidUtilities.dp(n)
+
+    def label(self, activity, text, size=14, muted=False, bold=False):
+        t=TextView(activity); t.setText(text); t.setTextSize(size)
+        t.setTextColor(self.color('key_dialogTextGray2',-7303024) if muted else self.color('key_dialogTextBlack',-1))
+        if bold: t.setTypeface(Typeface.DEFAULT,Typeface.BOLD)
         return t
 
-    def action(self, layout, activity, text, fn):
-        t = self.label(activity, text, 15)
-        t.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2))
-        t.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10))
-        t.setOnClickListener(OnClickListener(lambda *_: self.guard(self.job,fn) if self.job else None))
-        layout.addView(t)
+    def surface(self, color, radius=12):
+        bg=GradientDrawable(); bg.setColor(color); bg.setCornerRadius(self.dp(radius))
+        return bg
+
+    def action(self, layout, activity, text, fn, compact=False, weight=False):
+        t=self.label(activity,text,14,bold=True)
+        t.setTextColor(self.color('key_dialogTextBlue2',-10185217))
+        t.setGravity(Gravity.CENTER if compact else Gravity.CENTER_VERTICAL)
+        t.setPadding(self.dp(8),self.dp(8),self.dp(8),self.dp(8))
+        t.setMinHeight(self.dp(36 if compact else 40))
+        job=self.job
+        t.setOnClickListener(OnClickListener(lambda *_: self.guard(job,fn)))
+        if weight: layout.addView(t,LinearLayout.LayoutParams(0,-2,1.0))
+        else: layout.addView(t)
         return t
 
-    def picker(self, j):
-        if not self.ready(j, lambda: self.picker(j)): return
+    def checkbox(self,a):
+        cb=CheckBox(a)
+        cb.setTextColor(self.color('key_dialogTextBlack',-1))
+        try:
+            cb.setButtonTintList(ColorStateList([[16842912],[]],[self.color('key_dialogTextBlue2',-10185217),self.color('key_dialogTextGray2',-7303024)]))
+        except Exception:
+            cb.setButtonTintList(ColorStateList.valueOf(self.color('key_dialogTextBlue2',-10185217)))
+        return cb
+
+    def row_height(self,a):
+        dm=a.getResources().getDisplayMetrics()
+        return max(148,min(330,int(float(dm.heightPixels)/float(dm.density)*0.39)))
+
+    def picker(self,j):
+        if not self.ready(j,lambda:self.picker(j)): return
         self.close(j)
-        a = j['activity']; root = LinearLayout(a); root.setOrientation(1)
-        pad = AndroidUtilities.dp(16); root.setPadding(pad,0,pad,0)
-        q = EditText(a); q.setSingleLine(True); q.setHint('Название или @username')
-        q.setText(j['query']); q.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-        root.addView(q)
-        def find():
-            j['query'] = str(q.getText()).strip(); j['page'] = 0; self.picker(j)
-        self.action(root,a,'Найти / обновить поиск',find)
+        a=j['activity']; root=LinearLayout(a); root.setOrientation(1)
+        pad=self.dp(16); root.setPadding(pad,0,pad,0)
+        q=EditText(a); q.setSingleLine(True); q.setTextSize(15)
+        q.setHint('Поиск чатов'); q.setText(j['query'])
+        q.setTextColor(self.color('key_dialogTextBlack',-1))
+        q.setHintTextColor(self.color('key_dialogTextGray2',-7303024))
+        q.setBackground(self.surface(self.color('key_dialogSearchBackground',-12566464),12))
+        q.setPadding(self.dp(12),0,self.dp(12),0)
+        root.addView(q,LinearLayout.LayoutParams(-1,self.dp(44)))
+        root.setFocusableInTouchMode(True); root.requestFocus()
+        bar=LinearLayout(a); bar.setOrientation(0); bar.setGravity(Gravity.CENTER_VERTICAL)
+        root.addView(bar)
         def choose_filter():
-            self.close(j); b = AlertDialogBuilder(a); b.set_title('Тип чатов')
+            self.close(j); b=AlertDialogBuilder(a); b.set_title('Тип чатов')
             def choose(d,i):
                 d.dismiss(); j['kind']=KINDS[i]; j['page']=0; self.picker(j)
-            b.set_items(list(KINDS),choose); b.set_negative_button('Назад',lambda d,w:self.picker(j))
+            b.set_items(list(KINDS),choose)
+            b.set_negative_button('Назад',lambda d,w:self.picker(j))
             b.set_on_cancel_listener(lambda d:self.picker(j)); b.show(); j['dialog']=b
-        self.action(root,a,'Фильтр: ' + j['kind'],choose_filter)
-        query = j['query'].casefold().lstrip('@')
-        items = [c for c in j['available'].values()
-                 if (j['kind']=='Все' or j['kind']==c['kind'] or (j['kind']=='Архив' and c['archive']))
-                 and (not query or query in (c['name']+' '+c['username']).casefold())]
-        items.sort(key=lambda c:(c['name'].casefold(),c['did']))
-        count = self.label(a,''); root.addView(count)
-        def update_count():
-            count.setText('Выбрано: %d из %d • найдено: %d • выход: %d%s' % (len(j['selected']),len(j['available']),len(items),len(j['leaves']), ('\nНеподдерживаемых: %d' % len(j['omitted'])) if j['omitted'] else ''))
-        update_count()
-        def select_all():
-            ids={c['did'] for c in items}
-            if ids and ids.issubset(j['selected']):
-                j['selected'].difference_update(ids); j['leaves'].difference_update(ids)
-            else: j['selected'].update(ids)
-            self.picker(j)
-        self.action(root,a,'Выбрать / снять все по фильтру',select_all)
-        def reset():
-            j['selected'].clear(); j['leaves'].clear(); self.picker(j)
-        self.action(root,a,'Снять весь выбор',reset)
-        pages=max(1,(len(items)+PAGE-1)//PAGE); j['page']=min(j['page'],pages-1)
-        scroll=ScrollView(a); inner=LinearLayout(a); inner.setOrientation(1); scroll.addView(inner)
-        for c in items[j['page']*PAGE:(j['page']+1)*PAGE]:
-            cb=CheckBox(a); cb.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-            cb.setText(c['name']+'  ·  '+c['kind']+('  ·  Архив' if c['archive'] else '')+('  ·  Выйти' if c['did'] in j['leaves'] else ''))
-            cb.setChecked(c['did'] in j['selected'])
-            def toggle(view, cid=c['did']):
-                if bool(view.isChecked()): j['selected'].add(cid)
-                else: j['selected'].discard(cid); j['leaves'].discard(cid)
-                update_count()
-            cb.setOnClickListener(OnClickListener(toggle)); inner.addView(cb)
-        root.addView(scroll,LinearLayout.LayoutParams(-1,AndroidUtilities.dp(220)))
-        def turn(n):
-            j['page']=max(0,min(pages-1,j['page']+n)); self.picker(j)
-        nav=LinearLayout(a); nav.setOrientation(0); root.addView(nav)
-        if j['page']>0: self.action(nav,a,'‹ Назад    ',lambda:turn(-1))
-        nav.addView(self.label(a,'  %d / %d  ' % (j['page']+1,pages)))
-        if j['page']+1<pages: self.action(nav,a,'    Далее ›',lambda:turn(1))
+        self.action(bar,a,j['kind']+' ▾',choose_filter,True)
+        all_button=self.action(bar,a,'Выбрать все',lambda:select_all(),True,True)
+        self.action(bar,a,'Сбросить',lambda:reset(),True)
+        count=self.label(a,'',12,True); root.addView(count)
+        scroll=ScrollView(a); scroll.setFillViewport(False)
+        inner=LinearLayout(a); inner.setOrientation(1); scroll.addView(inner)
+        lp=LinearLayout.LayoutParams(-1,self.dp(self.row_height(a))); lp.topMargin=self.dp(6)
+        root.addView(scroll,lp)
+        nav=LinearLayout(a); nav.setOrientation(0); nav.setGravity(Gravity.CENTER)
+        root.addView(nav)
+        prev=self.action(nav,a,'‹ Назад',lambda:turn(-1),True,True)
+        page_label=self.label(a,'',12,True); page_label.setGravity(Gravity.CENTER)
+        nav.addView(page_label,LinearLayout.LayoutParams(0,-2,1.0))
+        nxt=self.action(nav,a,'Далее ›',lambda:turn(1),True,True)
+        footer=LinearLayout(a); footer.setOrientation(0); footer.setGravity(Gravity.CENTER_VERTICAL); root.addView(footer)
         def pick_period():
             self.close(j); b=AlertDialogBuilder(a); b.set_title('Период удаления')
             def choose(d,i):
@@ -414,19 +444,93 @@ class TLMessagesDeleter(BasePlugin):
                 self.picker(j)
             b.set_items(list(PERIOD_NAMES),choose); b.set_negative_button('Назад',lambda d,w:self.picker(j))
             b.set_on_cancel_listener(lambda d:self.picker(j)); b.show(); j['dialog']=b
-        self.action(root,a,'Период: '+PERIOD_NAMES[PERIODS.index(j['period'])],pick_period)
-        self.action(root,a,'Настроить выход из групп и каналов',lambda:self.leave_picker(j))
-        b=AlertDialogBuilder(a); b.set_title('Массовая очистка'); b.set_view(root)
+        short_period=('24 часа','7 дней','30 дней','90 дней','Всё время')[PERIODS.index(j['period'])]
+        self.action(footer,a,short_period+' ▾',pick_period,True,True)
+        self.action(footer,a,'Выход: '+str(len(j['leaves'])),lambda:self.leave_picker(j),True,True)
+        state={'items':[],'pages':1}
+        def filtered():
+            query=j['query'].casefold().lstrip('@')
+            items=[c for c in j['available'].values()
+                   if (j['kind']=='Все' or j['kind']==c['kind'] or (j['kind']=='Архив' and c['archive']))
+                   and (not query or query in (c['name']+' '+c.get('username','')+' '+str(c['did'])).casefold())]
+            items.sort(key=lambda c:(c['archive'],-c.get('top_date',0),c['name'].casefold(),c['did']))
+            return items
+        def update_count():
+            count.setText('Выбрано: %d  •  Найдено: %d из %d%s' % (len(j['selected']),len(state['items']),len(j['available']),
+                         ('  •  Пропущено: %d' % len(j['omitted'])) if j['omitted'] else ''))
+            ids={c['did'] for c in state['items']}
+            all_button.setText('Снять все' if ids and ids.issubset(j['selected']) else 'Выбрать все')
+        def render():
+            items=filtered(); state['items']=items
+            pages=max(1,(len(items)+PAGE-1)//PAGE); state['pages']=pages
+            j['page']=min(j['page'],pages-1); inner.removeAllViews()
+            counts={}
+            for c in items: counts[c['name']]=counts.get(c['name'],0)+1
+            if not items:
+                empty=self.label(a,'Ничего не найдено',15,True)
+                empty.setGravity(Gravity.CENTER); empty.setPadding(0,self.dp(32),0,self.dp(32)); inner.addView(empty)
+            for c in items[j['page']*PAGE:(j['page']+1)*PAGE]:
+                row=LinearLayout(a); row.setOrientation(0); row.setGravity(Gravity.CENTER_VERTICAL)
+                row.setMinimumHeight(self.dp(56))
+                badge=self.label(a,(c['name'].strip()[:1] or '?').upper(),17,bold=True)
+                badge.setGravity(Gravity.CENTER); badge.setTextColor(-1)
+                palette=(-11040536,-10186770,-11437668,-9276814,-6062171,-11241926)
+                badge.setBackground(self.surface(palette[abs(c['did'])%len(palette)],22))
+                row.addView(badge,LinearLayout.LayoutParams(self.dp(40),self.dp(40)))
+                labels=LinearLayout(a); labels.setOrientation(1); labels.setPadding(self.dp(10),0,self.dp(4),0)
+                title=self.label(a,c['name'],15,bold=True); title.setSingleLine(True); title.setEllipsize(TextUtils.TruncateAt.END)
+                labels.addView(title)
+                sub=c['kind']+(' · Архив' if c['archive'] else '')
+                if c.get('username'): sub+=' · @'+c['username']
+                elif counts[c['name']]>1: sub+=' · ID '+str(c['did'])
+                if c['did'] in j['leaves']: sub+=' · Выход'
+                hint=self.label(a,sub,12,True); hint.setSingleLine(True); hint.setEllipsize(TextUtils.TruncateAt.END)
+                labels.addView(hint); row.addView(labels,LinearLayout.LayoutParams(0,-2,1.0))
+                cb=self.checkbox(a); cb.setChecked(c['did'] in j['selected'])
+                row.addView(cb,LinearLayout.LayoutParams(self.dp(42),self.dp(48)))
+                def changed(view,cid=c['did'],hint=hint,sub=sub):
+                    if bool(view.isChecked()): j['selected'].add(cid)
+                    else:
+                        j['selected'].discard(cid); j['leaves'].discard(cid)
+                        hint.setText(sub.replace(' · Выход',''))
+                    update_count()
+                cb.setOnClickListener(OnClickListener(changed))
+                row.setOnClickListener(OnClickListener(lambda v,cb=cb:cb.performClick()))
+                inner.addView(row,LinearLayout.LayoutParams(-1,-2))
+            page_label.setText('%d / %d' % (j['page']+1,pages))
+            prev.setEnabled(j['page']>0); prev.setAlpha(1.0 if j['page']>0 else 0.35)
+            nxt.setEnabled(j['page']+1<pages); nxt.setAlpha(1.0 if j['page']+1<pages else 0.35)
+            nav.setVisibility(0 if pages>1 else 8)
+            scroll.scrollTo(0,0); update_count()
+        def turn(n):
+            j['page']=max(0,min(state['pages']-1,j['page']+n)); render()
+        def select_all():
+            ids={c['did'] for c in state['items']}
+            if ids and ids.issubset(j['selected']):
+                j['selected'].difference_update(ids); j['leaves'].difference_update(ids)
+            else: j['selected'].update(ids)
+            render()
+        def reset():
+            j['selected'].clear(); j['leaves'].clear(); render()
+        def find(value):
+            if self.job is not j or j['phase']!='pick': return
+            j['query']=value.strip(); j['page']=0
+            self.guard(j,render)
+        try:
+            if QueryWatcher is None: raise RuntimeError('TextWatcher unavailable')
+            watcher=QueryWatcher(find); q.addTextChangedListener(watcher); j['watcher']=watcher
+        except Exception:
+            self.action(bar,a,'Найти',lambda:find(str(q.getText())),True)
+        render()
+        b=AlertDialogBuilder(a); b.set_title('Выберите чаты'); b.set_view(root)
         def next_step(d,w):
             d.dismiss()
             if not j['selected']:
                 BulletinHelper.show_info('Выберите хотя бы один чат'); return self.picker(j)
-            targets=[]
-            for c in j['available'].values():
-                if c['did'] in j['selected']:
-                    targets.append(dict(c,leave=c['did'] in j['leaves'] and j['period']==0))
+            targets=[dict(c,leave=c['did'] in j['leaves'] and j['period']==0)
+                     for c in j['available'].values() if c['did'] in j['selected']]
             self.guard(j,lambda:self.begin_scan(j,targets,j['period']))
-        b.set_positive_button('Предпросмотр',next_step)
+        b.set_positive_button('Продолжить',next_step)
         b.set_negative_button('Отмена',lambda d,w:self.stop(j))
         b.set_on_cancel_listener(lambda d:self.stop(j)); b.show(); j['dialog']=b
 
@@ -441,13 +545,13 @@ class TLMessagesDeleter(BasePlugin):
         self.action(root,a,'Не выходить ниоткуда',lambda:self.set_leaves(j,choices,False))
         scroll=ScrollView(a); inner=LinearLayout(a); inner.setOrientation(1); scroll.addView(inner)
         for c in choices:
-            cb=CheckBox(a); cb.setText(c['name']); cb.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            cb=self.checkbox(a); cb.setText(c['name']+(' · @'+c['username'] if c.get('username') else ' · ID '+str(c['did'])))
             cb.setChecked(c['did'] in j['leaves'])
             def toggle(v,cid=c['did']):
                 if v.isChecked(): j['leaves'].add(cid)
                 else: j['leaves'].discard(cid)
             cb.setOnClickListener(OnClickListener(toggle)); inner.addView(cb)
-        root.addView(scroll,LinearLayout.LayoutParams(-1,AndroidUtilities.dp(250)))
+        root.addView(scroll,LinearLayout.LayoutParams(-1,self.dp(min(250,max(56,len(choices)*48)))))
         b=AlertDialogBuilder(a); b.set_title('Удалить и выйти'); b.set_view(root)
         b.set_positive_button('Готово',lambda d,w:self.picker(j)); b.set_on_cancel_listener(lambda d:self.picker(j))
         b.show(); j['dialog']=b
@@ -527,9 +631,28 @@ class TLMessagesDeleter(BasePlugin):
         if not j['total']: return self.finish(j,'Подтверждённых собственных сообщений нет' if not j['errors'] else 'Поиск завершён с ошибками; удаление не начато',bool(j['errors']))
         a=j['activity']; root=LinearLayout(a); root.setOrientation(1)
         pad=AndroidUtilities.dp(16); root.setPadding(pad,0,pad,0)
-        root.addView(self.label(a,'%d сообщений • %d чатов • выход из %d\nУдаление необратимо. Чужие сообщения и анонимные публикации не затрагиваются. Каналы без подтверждаемого авторства не очищаются.' % (j['total'],len(valid),leave_count)))
-        scroll=ScrollView(a); detail=self.label(a,self.report_text(j)+'\n\nВыход:\n'+('\n'.join(c['name'] for c in valid if c['leave']) or 'Нет'))
-        scroll.addView(detail); root.addView(scroll,LinearLayout.LayoutParams(-1,AndroidUtilities.dp(220)))
+        active_count=sum(1 for c in valid if c['ids'])
+        metrics=LinearLayout(a); metrics.setOrientation(0); root.addView(metrics)
+        for value,caption in ((j['total'],'Сообщений'),(active_count,'С сообщениями'),(leave_count,'Выходов')):
+            tile=LinearLayout(a); tile.setOrientation(1); tile.setGravity(Gravity.CENTER)
+            tile.setPadding(0,self.dp(8),0,self.dp(8))
+            tile.addView(self.label(a,str(value),22,bold=True))
+            tile.addView(self.label(a,caption,11,True))
+            metrics.addView(tile,LinearLayout.LayoutParams(0,-2,1.0))
+        warning=self.label(a,'Удаляются только подтверждённые собственные сообщения. Восстановление невозможно.',13,True)
+        warning.setPadding(0,self.dp(4),0,self.dp(10)); root.addView(warning)
+        if j['errors']:
+            root.addView(self.label(a,'Ошибки поиска: %d. Эти чаты пропущены.' % len(j['errors']),13,True))
+        scroll=ScrollView(a); inner=LinearLayout(a); inner.setOrientation(1); scroll.addView(inner)
+        for c in j['chats']:
+            row=LinearLayout(a); row.setOrientation(0); row.setGravity(Gravity.CENTER_VERTICAL)
+            row.setPadding(0,self.dp(7),0,self.dp(7))
+            name=self.label(a,c['name'],14); name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END)
+            row.addView(name,LinearLayout.LayoutParams(0,-2,1.0))
+            value=(str(len(c['ids']))+(' · Выход' if c['leave'] else '')) if c['scan_ok'] else 'Ошибка'
+            result=self.label(a,value,14,not bool(c['ids']),True); result.setPadding(self.dp(8),0,0,0)
+            row.addView(result); inner.addView(row,LinearLayout.LayoutParams(-1,-2))
+        root.addView(scroll,LinearLayout.LayoutParams(-1,-2 if len(j['chats'])<=3 else self.dp(min(240,self.row_height(a)))))
         b=AlertDialogBuilder(a); b.set_title('Подтверждение удаления'); b.set_view(root)
         def confirm(d,w):
             d.dismiss()
@@ -537,16 +660,16 @@ class TLMessagesDeleter(BasePlugin):
             j.update(phase='delete',pos=0,progress=0,target=0,animating=False,remove_started=time.monotonic())
             for c in valid: c['remaining']=sorted(c['ids'],reverse=True)
             self.guard(j,lambda:(self.progress(j,'Удаление сообщений',True),self.delete_next(j)))
-        b.set_positive_button('Удалить навсегда',confirm)
+        b.set_positive_button('Удалить',confirm)
         b.set_negative_button('Отмена',lambda d,w:self.stop(j))
         b.set_on_cancel_listener(lambda d:self.stop(j)); b.show(); j['dialog']=b
 
     def delete_next(self,j):
         if not self.ready(j,lambda:self.delete_next(j)): return
         if j['pos']>=len(j['chats']):
-            if j['confirmed']==j['total'] and j['progress']<100 and j['dialog']:
+            if j['confirmed']==j['total'] and j['progress']<100 and j['dialog'] and not j['animating']:
                 self.animate_progress(j,100)
-                return self.later(j,lambda:self.delete_next(j),200)
+                return self.later(j,lambda:self.delete_next(j),300)
             return self.finish(j,'Готово' if not j['errors'] else 'Завершено с ошибками')
         c=j['chats'][j['pos']]
         if not c['scan_ok']:
