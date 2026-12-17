@@ -78,7 +78,7 @@
     {
       "id": "tl_chess",
       "name": "TL Chess",
-      "description": "Шахматы TL Chess внутри ExteraGram: первый запуск, обучение и игра из чата.",
+      "description": "Шахматы TL Chess внутри ExteraGram: первый запуск, обучение, боты и игра из чата.",
       "version": "1.0.0",
       "author": "Toolgool",
       "min_version": "13.1.1",
@@ -89,17 +89,17 @@
         "fun",
         "tools"
       ],
-      "icon": "TLplugins/1",
+      "icon": "TLplugins/14",
       "metadata": {
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3",
-        "__changelog__": "1.0.0: Полноэкранное согласие, обучение запуску из чата и игра во встроенном окне."
+        "__changelog__": "1.0.0: Полноэкранное согласие, туториал и игра с ботами."
       },
       "path": "plugin/TL_Chess.plugin",
       "filename": "TL_Chess.plugin",
       "date": "2026-12-17T17:49:18+06:00",
-      "message": "1.0.0: Полноэкранное согласие, обучение запуску из чата и игра во встроенном окне.",
-      "size": 18232,
+      "message": "1.0.0: Полноэкранное согласие, туториал и игра с ботами.",
+      "size": 18264,
       "current": true,
       "added_date": "2026-12-17T12:40:11+06:00",
       "history": [],
