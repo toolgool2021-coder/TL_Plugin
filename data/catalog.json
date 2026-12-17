@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-13T08:08:40.976089+00:00",
+  "generated_at": "2026-12-17T06:40:21.470101+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -72,6 +72,36 @@
       "size": 10483,
       "current": true,
       "added_date": "2026-12-01T10:50:52+06:00",
+      "history": [],
+      "version_count": 1
+    },
+    {
+      "id": "tl_chess",
+      "name": "TL Chess",
+      "description": "♟ Весь TL Chess внутри ExteraGram: онлайн-партии, рейтинг, премувы и анализ Stockfish. / Full TL Chess inside ExteraGram: online games, ratings, premoves, and Stockfish analysis.",
+      "version": "1.1.0",
+      "author": "@Toolgool",
+      "min_version": "13.1.1",
+      "max_version": "",
+      "deprecated": false,
+      "experimental": false,
+      "categories": [
+        "fun",
+        "tools"
+      ],
+      "icon": "TLplugins/1",
+      "metadata": {
+        "__app_version__": ">=13.1.1",
+        "__sdk_version__": ">=1.4.4.3",
+        "__changelog__": "1.1.0: Полный экран сайта TL Chess во встроенном WebView ExteraGram. / 1.1.0: Full-screen TL Chess website in ExteraGram WebView."
+      },
+      "path": "plugin/TL_Chess.plugin",
+      "filename": "TL_Chess.plugin",
+      "date": "2026-12-17T12:40:11+06:00",
+      "message": "1.1.0: Полный экран сайта TL Chess во встроенном WebView ExteraGram. / 1.1.0: Full-screen TL Chess website in ExteraGram WebView.",
+      "size": 3868,
+      "current": true,
+      "added_date": "2026-12-17T12:40:11+06:00",
       "history": [],
       "version_count": 1
     },
