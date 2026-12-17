@@ -1,50 +1,58 @@
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
 from android.content import Intent
-try:
-    import ui.settings as _settings
-    Header = getattr(_settings, "Header", None)
-    Text = getattr(_settings, "Text", None)
-    Divider = getattr(_settings, "Divider", None)
-except Exception:
-    Header = Text = Divider = None
-from android.net import Uri
-from android.app import Dialog
-from android.view import WindowManager
-from android.webkit import WebChromeClient, WebView, WebViewClient
+from android.content.res import ColorStateList
+from android.graphics import Color, Typeface
+from android.graphics.drawable import GradientDrawable
+from android.view import Gravity, WindowManager
+from android.widget import CheckBox, LinearLayout, ScrollView, TextView
+from android_utils import OnClickListener, run_on_ui_thread
 from client_utils import get_last_fragment
-from android_utils import run_on_ui_thread
+from ui.alert import AlertDialogBuilder
+from ui.settings import Divider, Header, Text
 
 
 __id__ = "tl_chess"
 __name__ = "TL Chess"
-__description__ = "♟ Шахматный сайт TL Chess во встроенном окне ExteraGram."
+__description__ = "Шахматы TL Chess внутри ExteraGram: первый запуск, обучение и игра из чата."
 __author__ = "Toolgool"
 __version__ = "1.0.0"
 __icon__ = "TLplugins/1"
 __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.4.3"
 __category__ = ["fun", "tools"]
-__changelog__ = "1.0.0: Первый публичный выпуск TL Chess для ExteraGram."
+__changelog__ = "1.0.0: Первый запуск с подтверждением условий и туториалом. Игра запускается из чата."
 
 CHESS_URL = "https://chess.toolgool.site/"
 LEGAL_URL = "https://chess.toolgool.site/legal/"
+SUPPORT_URL = "https://support.toolgool.site/?product=chess"
+TERMS_VERSION = "2026-12-17-v2"
+BG = "#11111c"
+PANEL = "#1c1b2a"
+PANEL_SOFT = "#252437"
+LINE = "#383449"
+TEXT = "#efedfa"
+MUTED = "#aaa5bc"
+ACCENT = "#aa93fa"
 
 
 class TLChessPlugin(BasePlugin):
     def on_plugin_load(self):
         self.dialog = None
         self.web_view = None
+        self._flow_dialog = None
+        self._flow_busy = False
         self.add_menu_item(MenuItemData(
             menu_type=MenuItemType.CHAT_ACTION_MENU,
             text="Играть в TL Chess",
             icon="msg_game",
             item_id="tl_chess_open_chat",
             on_click=self.open_chess,
+            priority=5,
         ))
         self.add_menu_item(MenuItemData(
             menu_type=MenuItemType.DRAWER_MENU,
             text="TL Chess",
-            subtext="Открыть игру",
+            subtext="Открыть игру и инструкцию",
             icon="msg_game",
             on_click=self.open_chess,
             priority=5,
@@ -58,87 +66,234 @@ class TLChessPlugin(BasePlugin):
             priority=6,
         ))
         self.logger.info("TL Chess 1.0.0 loaded")
+        if not self._terms_accepted() or not self._guide_seen():
+            run_on_ui_thread(lambda: self._resume_first_run(5), 450)
 
-    def create_settings(self):
-        def text_row(label, detail=None, action=None, alias=None):
-            options = {"text": label}
-            if detail:
-                options["subtext"] = detail
-            if action:
-                options["on_click"] = lambda *_: action()
-            if alias:
-                options["link_alias"] = alias
-            try:
-                return Text(**options)
-            except TypeError:
-                options.pop("link_alias", None)
-                try:
-                    return Text(**options)
-                except TypeError:
-                    options.pop("subtext", None)
-                    return Text(**options)
+    def _terms_accepted(self):
+        return self.get_setting("terms_accepted_version", "") == TERMS_VERSION
 
-        rows = []
-        if Header is not None:
-            rows.append(Header(text="TL Chess · Инструкция"))
-        rows.extend([
-            text_row("Как запустить игру", "Открой любой чат и выбери «Играть в TL Chess» в меню действий чата."),
-            text_row("Где появится игра", "Шахматы откроются поверх текущего чата во встроенном окне Telegram. Закрой окно, чтобы вернуться в чат."),
-        ])
-        if Divider is not None:
-            rows.append(Divider())
-        if Header is not None:
-            rows.append(Header(text="Документы и помощь"))
-        rows.extend([
-            text_row("Условия и политика", "Открыть документы TL Chess", self._open_legal_from_settings, "documents"),
-            text_row("Поддержка", "Вопросы по аккаунту и партиям", self._open_support, "support"),
-        ])
-        return [row for row in rows if row is not None]
+    def _guide_seen(self):
+        return bool(self.get_setting("first_run_guide_seen", False))
 
-    def _open_legal(self, activity):
-        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LEGAL_URL)))
-
-    def _open_legal_from_settings(self):
-        activity = self._activity(None)
-        if activity is None:
-            self.logger.warning("No active Activity to open TL Chess documents")
-            return
-        run_on_ui_thread(lambda: self._open_legal(activity))
-
-    def _open_support(self):
-        activity = self._activity(None)
-        if activity is None:
-            self.logger.warning("No active Activity to open TL Chess support")
-            return
-        url = "https://support.toolgool.site/?product=chess"
-        run_on_ui_thread(lambda: activity.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        ))
-
-    def _activity(self, context):
+    def _activity(self, context=None):
         fragment = context.get("fragment") if isinstance(context, dict) else None
         if fragment is None:
             fragment = get_last_fragment()
         return fragment.getParentActivity() if fragment is not None else None
 
-    def open_documents(self, context):
-        activity = self._activity(context)
-        if activity is None:
-            self.logger.warning("No active Activity to open TL Chess documents")
+    def _resume_first_run(self, retries):
+        if self._flow_dialog is not None:
             return
-        def open_page():
-            try:
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LEGAL_URL)))
-            except Exception:
-                self.logger.exception("Could not open TL Chess documents")
-        run_on_ui_thread(open_page)
+        activity = self._activity()
+        if activity is None:
+            if retries > 0:
+                run_on_ui_thread(lambda: self._resume_first_run(retries - 1), 900)
+            else:
+                self.logger.info("First-run screen waits until Telegram has an active chat")
+            return
+        if not self._terms_accepted():
+            self._show_consent(activity, launch_after=False)
+        elif not self._guide_seen():
+            self._show_tutorial(activity, launch_after=False)
+
+    def _dp(self, activity, value):
+        return int(value * activity.getResources().getDisplayMetrics().density + 0.5)
+
+    def _shape(self, activity, fill, stroke=None, radius=18):
+        drawable = GradientDrawable()
+        drawable.setColor(Color.parseColor(fill))
+        drawable.setCornerRadius(float(self._dp(activity, radius)))
+        if stroke:
+            drawable.setStroke(self._dp(activity, 1), Color.parseColor(stroke))
+        return drawable
+
+    def _screen_root(self, activity):
+        root = LinearLayout(activity)
+        root.setOrientation(1)
+        root.setPadding(self._dp(activity, 22), self._dp(activity, 24),
+                        self._dp(activity, 22), self._dp(activity, 20))
+        root.setBackgroundColor(Color.parseColor(BG))
+        scroll = ScrollView(activity)
+        scroll.setFillViewport(True)
+        scroll.setClipToPadding(False)
+        scroll.setPadding(0, 0, 0, self._dp(activity, 10))
+        scroll.addView(root, LinearLayout.LayoutParams(-1, -2))
+        return scroll, root
+
+    def _text(self, activity, parent, value, size=15, color=TEXT, bold=False, bottom=9):
+        view = TextView(activity)
+        view.setText(value)
+        view.setTextColor(Color.parseColor(color))
+        view.setTextSize(float(size))
+        view.setGravity(Gravity.CENTER_VERTICAL)
+        view.setLineSpacing(self._dp(activity, 2), 1.0)
+        if bold:
+            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        params = LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = self._dp(activity, bottom)
+        parent.addView(view, params)
+        return view
+
+    def _card(self, activity, parent):
+        card = LinearLayout(activity)
+        card.setOrientation(1)
+        card.setPadding(self._dp(activity, 17), self._dp(activity, 15),
+                        self._dp(activity, 17), self._dp(activity, 12))
+        card.setBackground(self._shape(activity, PANEL, LINE, 17))
+        params = LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = self._dp(activity, 12)
+        parent.addView(card, params)
+        return card
+
+    def _fullscreen(self, builder, cancelable=False):
+        builder.create()
+        builder.set_cancelable(cancelable)
+        builder.set_canceled_on_touch_outside(cancelable)
+        builder.show()
+        dialog = builder.get_dialog()
+        if dialog is not None:
+            window = dialog.getWindow()
+            if window is not None:
+                window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                                 WindowManager.LayoutParams.MATCH_PARENT)
+                window.setBackgroundDrawable(self._shape(
+                    dialog.getContext(), BG, LINE, 0))
+                window.setStatusBarColor(Color.parseColor(BG))
+                window.setNavigationBarColor(Color.parseColor(BG))
+        self._flow_dialog = builder
+        return builder
+
+    def _close_flow(self, builder=None):
+        target = builder or self._flow_dialog
+        try:
+            if target is not None:
+                target.dismiss()
+        except Exception:
+            self.logger.exception("Could not close TL Chess onboarding")
+        self._flow_dialog = None
+        self._flow_busy = False
+
+    def _open_external(self, activity, url):
+        try:
+            activity.startActivity(Intent(Intent.ACTION_VIEW, __import__(
+                "android.net", fromlist=["Uri"]).Uri.parse(url)))
+        except Exception:
+            self.logger.exception("Could not open TL Chess link")
+
+    def _show_consent(self, activity, launch_after=False):
+        if self._flow_busy:
+            return
+        self._flow_busy = True
+        scroll, root = self._screen_root(activity)
+        self._text(activity, root, "TL CHESS   /   ПЕРВЫЙ ЗАПУСК", 11, ACCENT, True, 15)
+        self._text(activity, root, "Перед первой партией", 29, TEXT, True, 8)
+        self._text(activity, root,
+                   "Ознакомься с условиями и правилами обработки данных. Чтобы продолжить, отметь согласие самостоятельно.",
+                   15, MUTED, False, 18)
+        card = self._card(activity, root)
+        self._text(activity, card, "Коротко о главном", 17, TEXT, True, 9)
+        self._text(activity, card,
+                   "TL Chess хранит данные аккаунта и онлайн-партий в Firebase. Игровой ник, ходы и результаты могут быть видны другим игрокам.",
+                   14, MUTED, False, 10)
+        self._text(activity, card,
+                   "Stockfish предназначен для тренировки и анализа. Не используй подсказки движка в рейтинговой партии.",
+                   14, MUTED, False, 10)
+        terms_link = self._text(activity, card, "Читать условия и политику  ↗", 14, ACCENT, True, 0)
+        terms_link.setOnClickListener(OnClickListener(
+            lambda _: self._open_external(activity, LEGAL_URL)))
+        consent = CheckBox(activity)
+        consent.setText("Я ознакомился с документами TL Chess и согласен с условиями использования и политикой конфиденциальности.")
+        consent.setTextColor(Color.parseColor(TEXT))
+        consent.setTextSize(14.0)
+        consent.setButtonTintList(ColorStateList.valueOf(Color.parseColor(ACCENT)))
+        consent.setPadding(0, self._dp(activity, 8), 0, self._dp(activity, 8))
+        root.addView(consent, LinearLayout.LayoutParams(-1, -2))
+
+        builder = AlertDialogBuilder(activity)
+        builder.set_view(scroll, -1)
+        builder.set_positive_button("Согласен и продолжить",
+                                    lambda b, _: self._accept_terms(b, activity, launch_after))
+        builder.set_negative_button("Не согласен", lambda b, _: self._close_flow(b))
+        self._fullscreen(builder, cancelable=False)
+        positive = builder.get_button(AlertDialogBuilder.BUTTON_POSITIVE)
+        if positive is not None:
+            positive.setEnabled(False)
+
+        def update_accept(view):
+            button = builder.get_button(AlertDialogBuilder.BUTTON_POSITIVE)
+            if button is not None:
+                button.setEnabled(bool(view.isChecked()))
+        consent.setOnClickListener(OnClickListener(update_accept))
+
+    def _accept_terms(self, builder, activity, launch_after):
+        self.set_setting("terms_accepted_version", TERMS_VERSION)
+        self._close_flow(builder)
+        self._show_tutorial(activity, launch_after=launch_after)
+
+    def _show_tutorial(self, activity, launch_after=False):
+        if self._flow_busy:
+            return
+        self._flow_busy = True
+        scroll, root = self._screen_root(activity)
+        self._text(activity, root, "TL CHESS   /   БЫСТРЫЙ СТАРТ", 11, ACCENT, True, 15)
+        self._text(activity, root, "Как открыть игру в чате", 27, TEXT, True, 8)
+        self._text(activity, root,
+                   "Партия запускается из меню действий любого чата Telegram.",
+                   15, MUTED, False, 17)
+        instructions = [
+            ("01", "Открой чат", "Зайди в любой личный чат или группу."),
+            ("02", "Открой меню чата", "Нажми ⋮ в верхней части экрана и выбери действие плагина."),
+            ("03", "Запусти TL Chess", "Нажми «Играть в TL Chess». Доска откроется поверх чата."),
+        ]
+        for number, title, detail in instructions:
+            card = self._card(activity, root)
+            row = LinearLayout(activity)
+            row.setOrientation(0)
+            row.setGravity(Gravity.CENTER_VERTICAL)
+            card.addView(row, LinearLayout.LayoutParams(-1, -2))
+            badge = TextView(activity)
+            badge.setText(number)
+            badge.setTextColor(Color.parseColor(ACCENT))
+            badge.setTextSize(16.0)
+            badge.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            badge.setGravity(Gravity.CENTER)
+            badge.setBackground(self._shape(activity, PANEL_SOFT, LINE, 13))
+            row.addView(badge, LinearLayout.LayoutParams(
+                self._dp(activity, 44), self._dp(activity, 44)))
+            column = LinearLayout(activity)
+            column.setOrientation(1)
+            column.setPadding(self._dp(activity, 13), 0, 0, 0)
+            row.addView(column, LinearLayout.LayoutParams(0, -2, 1.0))
+            self._text(activity, column, title, 16, TEXT, True, 3)
+            self._text(activity, column, detail, 13, MUTED, False, 0)
+        self._text(activity, root,
+                   "Чтобы вернуться к переписке, закрой окно TL Chess. Подсказка: действие также доступно в настройках плагина.",
+                   14, MUTED, False, 12)
+        builder = AlertDialogBuilder(activity)
+        builder.set_view(scroll, -1)
+        caption = "Открыть игру" if launch_after else "Понятно"
+        builder.set_positive_button(caption, lambda b, _: self._finish_tutorial(
+            b, activity, launch_after))
+        builder.set_negative_button("Позже", lambda b, _: self._close_flow(b))
+        self._fullscreen(builder, cancelable=True)
+
+    def _finish_tutorial(self, builder, activity, launch_after):
+        self.set_setting("first_run_guide_seen", True)
+        self._close_flow(builder)
+        if launch_after:
+            self._show_chess(activity)
 
     def open_chess(self, context):
         activity = self._activity(context)
         if activity is None:
             self.logger.warning("No active Activity to host TL Chess")
             return
-        run_on_ui_thread(lambda: self._show_chess(activity))
+        if not self._terms_accepted():
+            run_on_ui_thread(lambda: self._show_consent(activity, launch_after=True))
+        elif not self._guide_seen():
+            run_on_ui_thread(lambda: self._show_tutorial(activity, launch_after=True))
+        else:
+            run_on_ui_thread(lambda: self._show_chess(activity))
 
     def _show_chess(self, activity):
         try:
@@ -146,6 +301,7 @@ class TLChessPlugin(BasePlugin):
                 self.dialog.dismiss()
             if self.web_view is not None:
                 self.web_view.destroy()
+            from android.webkit import WebChromeClient, WebView, WebViewClient
             web_view = WebView(activity)
             settings = web_view.getSettings()
             settings.setJavaScriptEnabled(True)
@@ -155,26 +311,68 @@ class TLChessPlugin(BasePlugin):
             web_view.setWebViewClient(WebViewClient())
             web_view.setWebChromeClient(WebChromeClient())
             web_view.loadUrl(CHESS_URL)
-            dialog = Dialog(activity)
+            dialog = __import__("android.app", fromlist=["Dialog"]).Dialog(activity)
             dialog.setContentView(web_view)
             dialog.setCancelable(True)
             dialog.show()
             window = dialog.getWindow()
             if window is not None:
-                window.setLayout(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                )
-                window.setSoftInputMode(
-                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                )
+                window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                                 WindowManager.LayoutParams.MATCH_PARENT)
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             self.web_view = web_view
             self.dialog = dialog
         except Exception:
             self.logger.exception("Could not show embedded TL Chess")
 
+    def open_documents(self, context):
+        activity = self._activity(context)
+        if activity is None:
+            self.logger.warning("No active Activity to open TL Chess documents")
+            return
+        run_on_ui_thread(lambda: self._open_external(activity, LEGAL_URL))
+
+    def open_support(self, context=None):
+        activity = self._activity(context)
+        if activity is None:
+            self.logger.warning("No active Activity to open TL Chess support")
+            return
+        run_on_ui_thread(lambda: self._open_external(activity, SUPPORT_URL))
+
+    def replay_tutorial(self):
+        activity = self._activity()
+        if activity is None:
+            self.logger.warning("No active Activity to show TL Chess tutorial")
+            return
+        run_on_ui_thread(lambda: self._show_tutorial(activity, launch_after=False))
+
+    def create_settings(self):
+        rows = [
+            Header(text="TL Chess · Начало работы"),
+            Text(text="Открой чат → ⋮ → «Играть в TL Chess»",
+                 subtext="Игра запустится поверх текущего чата.",
+                 icon="msg_game", link_alias="how_to_play"),
+            Text(text="Показать туториал",
+                 subtext="Пошаговая инструкция по первому запуску.",
+                 icon="msg_info", link_alias="tutorial",
+                 on_click=lambda _: self.replay_tutorial()),
+            Divider(),
+            Header(text="Документы и помощь"),
+            Text(text="Условия и конфиденциальность",
+                 subtext="Открыть документы TL Chess.",
+                 icon="msg_info", link_alias="documents",
+                 on_click=lambda _: self.open_documents(None)),
+            Text(text="Поддержка",
+                 subtext="Помощь по аккаунту и партиям.",
+                 icon="msg_help", link_alias="support",
+                 on_click=lambda _: self.open_support(None)),
+        ]
+        return rows
+
     def on_plugin_unload(self):
         try:
+            if self._flow_dialog is not None:
+                self._flow_dialog.dismiss()
             if self.dialog is not None and self.dialog.isShowing():
                 self.dialog.dismiss()
             if self.web_view is not None:
@@ -182,5 +380,6 @@ class TLChessPlugin(BasePlugin):
                 self.web_view.destroy()
         except Exception:
             self.logger.exception("Could not close TL Chess")
+        self._flow_dialog = None
         self.dialog = None
         self.web_view = None
