@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T09:20:23.623303+00:00",
+  "generated_at": "2026-12-17T11:49:27.500721+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -78,7 +78,7 @@
     {
       "id": "tl_chess",
       "name": "TL Chess",
-      "description": "♟ Шахматный сайт TL Chess во встроенном окне ExteraGram.",
+      "description": "Шахматы TL Chess внутри ExteraGram: первый запуск, обучение и игра из чата.",
       "version": "1.0.0",
       "author": "Toolgool",
       "min_version": "13.1.1",
@@ -93,13 +93,13 @@
       "metadata": {
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3",
-        "__changelog__": "1.0.0: Первый публичный выпуск TL Chess для ExteraGram."
+        "__changelog__": "1.0.0: Первый запуск с подтверждением условий и туториалом. Игра запускается из чата."
       },
       "path": "plugin/TL_Chess.plugin",
       "filename": "TL_Chess.plugin",
-      "date": "2026-12-17T15:20:13+06:00",
-      "message": "1.0.0: Первый публичный выпуск TL Chess для ExteraGram.",
-      "size": 7470,
+      "date": "2026-12-17T17:49:18+06:00",
+      "message": "1.0.0: Первый запуск с подтверждением условий и туториалом. Игра запускается из чата.",
+      "size": 18232,
       "current": true,
       "added_date": "2026-12-17T12:40:11+06:00",
       "history": [],
