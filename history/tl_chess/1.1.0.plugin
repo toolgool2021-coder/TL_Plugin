@@ -1,0 +1,100 @@
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from android.app import Dialog
+from android.view import WindowManager
+from android.webkit import WebChromeClient, WebView, WebViewClient
+from client_utils import get_last_fragment
+from android_utils import run_on_ui_thread
+
+
+__id__ = "tl_chess"
+__name__ = "TL Chess"
+__description__ = "♟ Весь TL Chess внутри ExteraGram: онлайн-партии, рейтинг, премувы и анализ Stockfish. / Full TL Chess inside ExteraGram: online games, ratings, premoves, and Stockfish analysis."
+__author__ = "@Toolgool"
+__version__ = "1.1.0"
+__icon__ = "TLplugins/1"
+__app_version__ = ">=13.1.1"
+__sdk_version__ = ">=1.4.4.3"
+__category__ = ["fun", "tools"]
+__changelog__ = "1.1.0: Полный экран сайта TL Chess во встроенном WebView ExteraGram. / 1.1.0: Full-screen TL Chess website in ExteraGram WebView."
+
+CHESS_URL = "https://chess.toolgool.site/"
+
+
+class TLChessPlugin(BasePlugin):
+    def on_plugin_load(self):
+        self.dialog = None
+        self.web_view = None
+        self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.DRAWER_MENU,
+                text="TL Chess",
+                subtext="Играть в шахматы",
+                icon="msg_info",
+                on_click=self.open_chess,
+                priority=5,
+            )
+        )
+        self.logger.info("TL Chess embedded client loaded")
+
+    def open_chess(self, context):
+        fragment = context.get("fragment") if isinstance(context, dict) else None
+        if fragment is None:
+            fragment = get_last_fragment()
+        if fragment is None:
+            self.logger.warning("No active Telegram screen to host TL Chess")
+            return
+
+        activity = fragment.getParentActivity()
+        if activity is None:
+            self.logger.warning("No active Activity to host TL Chess")
+            return
+
+        def show():
+            try:
+                if self.dialog is not None and self.dialog.isShowing():
+                    self.dialog.dismiss()
+                if self.web_view is not None:
+                    self.web_view.destroy()
+
+                web_view = WebView(activity)
+                settings = web_view.getSettings()
+                settings.setJavaScriptEnabled(True)
+                settings.setDomStorageEnabled(True)
+                settings.setDatabaseEnabled(True)
+                settings.setSupportZoom(False)
+                web_view.setWebViewClient(WebViewClient())
+                web_view.setWebChromeClient(WebChromeClient())
+                web_view.loadUrl(CHESS_URL)
+
+                dialog = Dialog(activity)
+                dialog.setContentView(web_view)
+                dialog.setCancelable(True)
+                dialog.show()
+                window = dialog.getWindow()
+                if window is not None:
+                    window.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                    )
+                    window.setSoftInputMode(
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    )
+
+                self.web_view = web_view
+                self.dialog = dialog
+            except Exception:
+                self.logger.exception("Could not show embedded TL Chess")
+
+        run_on_ui_thread(show)
+
+    def on_plugin_unload(self):
+        try:
+            if self.dialog is not None and self.dialog.isShowing():
+                self.dialog.dismiss()
+            if self.web_view is not None:
+                self.web_view.stopLoading()
+                self.web_view.destroy()
+        except Exception:
+            self.logger.exception("Could not close TL Chess")
+        self.dialog = None
+        self.web_view = None
