@@ -16,7 +16,7 @@ __name__ = "TL Chess"
 __description__ = "Шахматы TL Chess внутри ExteraGram: первый запуск, обучение и игра из чата."
 __author__ = "Toolgool"
 __version__ = "1.0.0"
-__icon__ = "TLplugins/1"
+__icon__ = "TLplugins/14"
 __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.4.3"
 __category__ = ["fun", "tools"]
@@ -193,10 +193,10 @@ class TLChessPlugin(BasePlugin):
         card = self._card(activity, root)
         self._text(activity, card, "Коротко о главном", 17, TEXT, True, 9)
         self._text(activity, card,
-                   "TL Chess хранит данные аккаунта и онлайн-партий в Firebase. Игровой ник, ходы и результаты могут быть видны другим игрокам.",
+                   "Профиль, ходы и результаты онлайн-партий хранятся в облачной инфраструктуре сервиса. Игровой ник, ходы и результаты могут быть видны другим игрокам.",
                    14, MUTED, False, 10)
         self._text(activity, card,
-                   "Stockfish предназначен для тренировки и анализа. Не используй подсказки движка в рейтинговой партии.",
+                   "Не отправляй пароли или коды входа в игровых сообщениях и на страницах профиля.",
                    14, MUTED, False, 10)
         terms_link = self._text(activity, card, "Читать условия и политику  ↗", 14, ACCENT, True, 0)
         terms_link.setOnClickListener(OnClickListener(
