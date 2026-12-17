@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T09:09:28.454540+00:00",
+  "generated_at": "2026-12-17T09:20:23.623303+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -93,12 +93,12 @@
       "metadata": {
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3",
-        "__changelog__": "1.0.0: Первый выпуск. Запуск из меню действий чата и инструкция в настройках плагина."
+        "__changelog__": "1.0.0: Первый публичный выпуск TL Chess для ExteraGram."
       },
       "path": "plugin/TL_Chess.plugin",
       "filename": "TL_Chess.plugin",
-      "date": "2026-12-17T15:09:18+06:00",
-      "message": "1.0.0: Первый выпуск. Запуск из меню действий чата и инструкция в настройках плагина.",
+      "date": "2026-12-17T15:20:13+06:00",
+      "message": "1.0.0: Первый публичный выпуск TL Chess для ExteraGram.",
       "size": 7470,
       "current": true,
       "added_date": "2026-12-17T12:40:11+06:00",
