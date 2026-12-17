@@ -1,7 +1,7 @@
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
-from android.app import AlertDialog, Dialog
 from android.content import Intent
 from android.net import Uri
+from android.app import Dialog
 from android.view import WindowManager
 from android.webkit import WebChromeClient, WebView, WebViewClient
 from client_utils import get_last_fragment
@@ -10,90 +10,65 @@ from android_utils import run_on_ui_thread
 
 __id__ = "tl_chess"
 __name__ = "TL Chess"
-__description__ = "♟ Весь TL Chess внутри ExteraGram: онлайн-партии, рейтинг, премувы и анализ Stockfish. / Full TL Chess inside ExteraGram: online games, ratings, premoves, and Stockfish analysis."
-__author__ = "@Toolgool"
-__version__ = "1.2.0"
+__description__ = "♟ Шахматный сайт TL Chess во встроенном окне ExteraGram."
+__author__ = "Toolgool"
+__version__ = "1.0.0"
 __icon__ = "TLplugins/1"
 __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.4.3"
 __category__ = ["fun", "tools"]
-__changelog__ = "1.2.0: Добавлено подтверждение условий перед запуском. / 1.2.0: Added terms consent before launch."
+__changelog__ = "1.0.0: Первый публичный выпуск TL Chess для ExteraGram."
 
 CHESS_URL = "https://chess.toolgool.site/"
 LEGAL_URL = "https://chess.toolgool.site/legal/"
-TERMS_VERSION = "2026-12-17-v1"
 
 
 class TLChessPlugin(BasePlugin):
     def on_plugin_load(self):
         self.dialog = None
         self.web_view = None
-        self.add_menu_item(
-            MenuItemData(
-                menu_type=MenuItemType.DRAWER_MENU,
-                text="TL Chess",
-                subtext="Играть в шахматы",
-                icon="msg_info",
-                on_click=self.open_chess,
-                priority=5,
-            )
-        )
-        self.add_menu_item(
-            MenuItemData(
-                menu_type=MenuItemType.DRAWER_MENU,
-                text="Согласие TL Chess",
-                subtext="Документы и отзыв согласия",
-                icon="msg_settings",
-                on_click=self.manage_consent,
-                priority=6,
-            )
-        )
-        self.logger.info("TL Chess embedded client loaded")
+        self.add_menu_item(MenuItemData(
+            menu_type=MenuItemType.DRAWER_MENU,
+            text="TL Chess",
+            subtext="Играть в шахматы",
+            icon="msg_game",
+            on_click=self.open_chess,
+            priority=5,
+        ))
+        self.add_menu_item(MenuItemData(
+            menu_type=MenuItemType.DRAWER_MENU,
+            text="Документы TL Chess",
+            subtext="Условия и конфиденциальность",
+            icon="msg_info",
+            on_click=self.open_documents,
+            priority=6,
+        ))
+        self.logger.info("TL Chess 1.0.0 loaded")
 
-    def open_chess(self, context):
+    def _activity(self, context):
         fragment = context.get("fragment") if isinstance(context, dict) else None
         if fragment is None:
             fragment = get_last_fragment()
-        if fragment is None:
-            self.logger.warning("No active Telegram screen to host TL Chess")
-            return
+        return fragment.getParentActivity() if fragment is not None else None
 
-        activity = fragment.getParentActivity()
+    def open_documents(self, context):
+        activity = self._activity(context)
+        if activity is None:
+            self.logger.warning("No active Activity to open TL Chess documents")
+            return
+        def open_page():
+            try:
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LEGAL_URL)))
+            except Exception:
+                self.logger.exception("Could not open TL Chess documents")
+        run_on_ui_thread(open_page)
+
+    def open_chess(self, context):
+        activity = self._activity(context)
         if activity is None:
             self.logger.warning("No active Activity to host TL Chess")
             return
-        run_on_ui_thread(lambda: self._request_terms(activity))
-
-    def _request_terms(self, activity):
-        try:
-            if self.get_setting("terms_accepted_version", "") == TERMS_VERSION:
-                self._show_chess(activity)
-                return
-            builder = AlertDialog.Builder(activity)
-            builder.setTitle("Перед запуском TL Chess")
-            builder.setMessage(
-                "Продолжая, ты подтверждаешь, что прочитал и принимаешь Условия использования и Политику конфиденциальности. Документы откроются отдельно; согласие можно отозвать через пункт «Согласие TL Chess» в меню плагина."
-            )
-            builder.setCancelable(False)
-            builder.setPositiveButton("Принимаю", lambda *_: self._accept_terms(activity))
-            builder.setNeutralButton("Документы", lambda *_: self._open_legal(activity))
-            builder.setNegativeButton("Позже", lambda *_: None)
-            builder.show()
-        except Exception:
-            self.logger.exception("Could not show TL Chess terms prompt")
-
-    def _open_legal(self, activity):
-        try:
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LEGAL_URL)))
-        except Exception:
-            self.logger.exception("Could not open TL Chess legal documents")
-
-    def _accept_terms(self, activity):
-        try:
-            self.set_setting("terms_accepted_version", TERMS_VERSION)
-            self._show_chess(activity)
-        except Exception:
-            self.logger.exception("Could not save TL Chess terms acceptance")
+        run_on_ui_thread(lambda: self._show_chess(activity))
 
     def _show_chess(self, activity):
         try:
@@ -101,7 +76,6 @@ class TLChessPlugin(BasePlugin):
                 self.dialog.dismiss()
             if self.web_view is not None:
                 self.web_view.destroy()
-
             web_view = WebView(activity)
             settings = web_view.getSettings()
             settings.setJavaScriptEnabled(True)
@@ -111,7 +85,6 @@ class TLChessPlugin(BasePlugin):
             web_view.setWebViewClient(WebViewClient())
             web_view.setWebChromeClient(WebChromeClient())
             web_view.loadUrl(CHESS_URL)
-
             dialog = Dialog(activity)
             dialog.setContentView(web_view)
             dialog.setCancelable(True)
@@ -125,51 +98,10 @@ class TLChessPlugin(BasePlugin):
                 window.setSoftInputMode(
                     WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 )
-
             self.web_view = web_view
             self.dialog = dialog
         except Exception:
             self.logger.exception("Could not show embedded TL Chess")
-    def manage_consent(self, context):
-        fragment = context.get("fragment") if isinstance(context, dict) else None
-        if fragment is None:
-            fragment = get_last_fragment()
-        activity = fragment.getParentActivity() if fragment is not None else None
-        if activity is None:
-            self.logger.warning("No active Activity to manage TL Chess consent")
-            return
-        def show():
-            try:
-                accepted = self.get_setting("terms_accepted_version", "") == TERMS_VERSION
-                message = ("Согласие версии " + TERMS_VERSION + " сохранено на этом устройстве."
-                           if accepted else "Согласие ещё не дано. При запуске откроются документы.")
-                builder = AlertDialog.Builder(activity)
-                builder.setTitle("Согласие TL Chess")
-                builder.setMessage(message)
-                builder.setNeutralButton("Документы", lambda *_: self._open_legal(activity))
-                if accepted:
-                    builder.setPositiveButton("Отозвать", lambda *_: self._revoke_terms())
-                else:
-                    builder.setPositiveButton("Понятно", lambda *_: None)
-                builder.setNegativeButton("Закрыть", lambda *_: None)
-                builder.show()
-            except Exception:
-                self.logger.exception("Could not open TL Chess consent settings")
-        run_on_ui_thread(show)
-
-    def _revoke_terms(self):
-        try:
-            self.set_setting("terms_accepted_version", "")
-            if self.dialog is not None and self.dialog.isShowing():
-                self.dialog.dismiss()
-            if self.web_view is not None:
-                self.web_view.stopLoading()
-                self.web_view.destroy()
-            self.dialog = None
-            self.web_view = None
-            self.logger.info("TL Chess consent revoked on this device")
-        except Exception:
-            self.logger.exception("Could not revoke TL Chess consent")
 
     def on_plugin_unload(self):
         try:
