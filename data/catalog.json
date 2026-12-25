@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T11:49:27.500721+00:00",
+  "generated_at": "2026-12-25T11:16:59.701367+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -78,7 +78,7 @@
     {
       "id": "tl_chess",
       "name": "TL Chess",
-      "description": "Шахматы TL Chess внутри ExteraGram: первый запуск, обучение, боты и игра из чата.",
+      "description": "Шахматы TL Chess внутри ExteraGram: первый запуск, обучение и игра из чата.",
       "version": "1.0.0",
       "author": "Toolgool",
       "min_version": "13.1.1",
@@ -93,12 +93,12 @@
       "metadata": {
         "__app_version__": ">=13.1.1",
         "__sdk_version__": ">=1.4.4.3",
-        "__changelog__": "1.0.0: Полноэкранное согласие, туториал и игра с ботами."
+        "__changelog__": "1.0.0: Первый запуск с подтверждением условий и туториалом. Игра запускается из чата."
       },
       "path": "plugin/TL_Chess.plugin",
       "filename": "TL_Chess.plugin",
-      "date": "2026-12-17T17:49:18+06:00",
-      "message": "1.0.0: Полноэкранное согласие, туториал и игра с ботами.",
+      "date": "2026-12-17T18:58:57+06:00",
+      "message": "1.0.0: Первый запуск с подтверждением условий и туториалом. Игра запускается из чата.",
       "size": 18264,
       "current": true,
       "added_date": "2026-12-17T12:40:11+06:00",
@@ -271,6 +271,32 @@
       "size": 19299,
       "current": true,
       "added_date": "2026-12-01T18:55:34+06:00",
+      "history": [],
+      "version_count": 1
+    },
+    {
+      "id": "tl_ghost",
+      "name": "TL Ghost",
+      "description": "Визуальные эффекты касаний и свайпов",
+      "version": "1.4.0",
+      "author": "Toolgool",
+      "min_version": "11.12.0",
+      "max_version": "",
+      "deprecated": false,
+      "experimental": false,
+      "categories": [
+        "appearance",
+        "fun"
+      ],
+      "icon": "TLplugins/18",
+      "metadata": {},
+      "path": "plugin/TL_Ghost.plugin",
+      "filename": "TL_Ghost.plugin",
+      "date": "2026-12-25T17:16:48+06:00",
+      "message": "Add TL Ghost 1.4.0 to plugin catalog",
+      "size": 18834,
+      "current": true,
+      "added_date": "2026-12-25T17:16:48+06:00",
       "history": [],
       "version_count": 1
     },
