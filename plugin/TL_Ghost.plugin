@@ -7,7 +7,7 @@ __id__ = 'tl_ghost'
 __name__ = 'TL Ghost'
 __description__ = 'Визуальные эффекты касаний и свайпов'
 __author__ = 'Toolgool'
-__version__ = '1.4.0'
+__version__ = '1.4.1'
 __min_version__ = '11.12.0'
 __category__ = ['appearance', 'fun']
 __icon__ = 'TLplugins/18'
@@ -48,6 +48,11 @@ class DecorTouchHook(MethodHook):
 class GhostPlugin(BasePlugin):
     def on_plugin_load(self):
         self.frames = []
+        self.tick = None
+        self.demo = None
+        self.demo_root = None
+        self.engine_generation = 0
+        self.hooks = []
         self.preview_generation = 0
         self.last_activity = None
         self.last = None
@@ -66,7 +71,7 @@ class GhostPlugin(BasePlugin):
         while cls is not None:
             try:
                 method = cls.getDeclaredMethod('dispatchTouchEvent', motion)
-                self.hook_method(method, TouchHook(self))
+                self.hooks.append(self.hook_method(method, TouchHook(self)))
                 self.hook_ready = True
                 break
             except Exception:
@@ -75,14 +80,14 @@ class GhostPlugin(BasePlugin):
             for name in ('com.android.internal.policy.DecorView', 'android.view.ViewGroup'):
                 try:
                     method = Class.forName(name).getDeclaredMethod('dispatchTouchEvent', motion)
-                    self.hook_method(method, DecorTouchHook(self))
+                    self.hooks.append(self.hook_method(method, DecorTouchHook(self)))
                     self.hook_ready = True
                     break
                 except Exception:
                     pass
 
     def create_settings(self):
-        return [Header(text='Основные'), Switch(key='enabled',text='Включить эффекты',default=True,icon='msg_settings'), Selector(key='style_v2',text='Эффект',default=0,items=MODES,icon='msg_list',on_change=self.preview), Text(text='Предпросмотр',icon='msg_play',accent=True,on_click=self.preview), Divider(text='Проведите пальцем по экрану или запустите демонстрацию.'), Header(text='Классический след'), Text(text='Выбрать цвет следа',icon='msg_palette',on_click=self.color_picker), Selector(key='custom_width',text='Толщина',default=1,items=['Тонкий','Средний','Толстый']), Selector(key='custom_alpha',text='Прозрачность',default=2,items=['Высокая','Средняя','Низкая']), Selector(key='custom_length',text='Длина шлейфа',default=1,items=['Короткий','Средний','Длинный']), Divider(text='Эти параметры применяются только к классическому следу.'), Header(text='Анимация'), Selector(key='density',text='Интенсивность',default=1,items=['Низкая','Средняя','Высокая']), Selector(key='size',text='Размер',default=1,items=['Маленький','Средний','Большой']), Selector(key='speed',text='Длительность',default=1,items=['Быстро','Обычно','Долго']), Switch(key='glow',text='Мягкое свечение',default=True), Switch(key='rings',text='Акцент при касании',default=True), Switch(key='trail',text='Эффекты при свайпе',default=True), Divider(), Text(text='TL Ghost 1.4.0',subtext='Toolgool • 13 эффектов')]
+        return [Header(text='Основные'), Switch(key='enabled',text='Включить эффекты',default=True,icon='msg_settings'), Selector(key='style_v2',text='Эффект',default=0,items=MODES,icon='msg_list',on_change=self.preview), Text(text='Предпросмотр',icon='msg_play',accent=True,on_click=self.preview), Divider(text='Проведите пальцем по экрану или запустите демонстрацию.'), Header(text='Классический след'), Text(text='Выбрать цвет следа',icon='msg_palette',on_click=self.color_picker), Selector(key='custom_width',text='Толщина',default=1,items=['Тонкий','Средний','Толстый']), Selector(key='custom_alpha',text='Прозрачность',default=2,items=['Высокая','Средняя','Низкая']), Selector(key='custom_length',text='Длина шлейфа',default=1,items=['Короткий','Средний','Длинный']), Divider(text='Эти параметры применяются только к классическому следу.'), Header(text='Анимация'), Selector(key='density',text='Интенсивность',default=1,items=['Низкая','Средняя','Высокая']), Selector(key='size',text='Размер',default=1,items=['Маленький','Средний','Большой']), Selector(key='speed',text='Длительность',default=1,items=['Быстро','Обычно','Долго']), Switch(key='glow',text='Мягкое свечение',default=True), Switch(key='rings',text='Акцент при касании',default=True), Switch(key='trail',text='Эффекты при свайпе',default=True), Divider(), Text(text='TL Ghost 1.4.1',subtext='Toolgool • 13 эффектов')]
 
     def custom_rgb(self):
         try: return int(self.get_setting('custom_rgb',-1)) & 0xffffff if int(self.get_setting('custom_rgb',-1))>=0 else CUSTOM_COLORS[max(0,min(10,int(self.get_setting('custom_color',1))))]
@@ -148,6 +153,7 @@ class GhostPlugin(BasePlugin):
             if activity is None:
                 activity=jclass('org.telegram.ui.LaunchActivity').instance
             root=activity.getWindow().getDecorView()
+            self.cancel_preview()
             self.preview_generation+=1
             generation=self.preview_generation
             from java import dynamic_proxy
@@ -164,10 +170,13 @@ class GhostPlugin(BasePlugin):
                     plugin.emit(root,x,y,self.i==0)
                     self.i+=1
                     root.postDelayed(self,35)
-            root.post(Demo())
+            self.demo = Demo()
+            self.demo_root = root
+            root.post(self.demo)
         except Exception: pass
 
     def touch(self,activity,event):
+        if not self.active: return
         self.last_activity=activity
         if not self.active or not self.get_setting('enabled',True): return
         action=event.getActionMasked()
@@ -175,7 +184,7 @@ class GhostPlugin(BasePlugin):
             self.last=None
             return
         now=time.monotonic()
-        if action==2 and (not self.get_setting('trail',True) or now-self.last_time<.024): return
+        if action==2 and (not self.get_setting('trail',True) or now-self.last_time<.035): return
         self.last_time=now
         root=activity.getWindow().getDecorView()
         x,y=float(event.getX()),float(event.getY())
@@ -192,31 +201,46 @@ class GhostPlugin(BasePlugin):
             self.clear_engine()
             self.engine_root=root
         if not hasattr(self,'effects'): self.effects=[]
-        if len(self.effects)>=32: self.effects.pop(0)
+        if len(self.effects)>=18: self.effects.pop(0)
         prev=self.last if not tap and self.last else (x,y)
         self.last=(x,y)
         self.effects.append((time.monotonic(),mode,x,y,prev,size,duration,tap,density,random.random()*6.28,bool(self.get_setting('glow',True)),bool(self.get_setting('rings',True))))
         if getattr(self,'running',False): return
         self.running=True
+        generation=self.engine_generation
         plugin=self
         class Tick(dynamic_proxy(jclass('java.lang.Runnable'))):
             def run(self):
                 try:
-                    if not plugin.active or plugin.engine_root!=root: return
+                    if not plugin.active or plugin.engine_root!=root or generation!=plugin.engine_generation: return
                     plugin.render(root)
-                    if plugin.effects: root.postDelayed(self,20)
+                    if plugin.effects: root.postDelayed(self,33)
                     else: plugin.running=False
                 except Exception:
                     plugin.clear_engine()
-        root.post(Tick())
+        self.tick = Tick()
+        root.post(self.tick)
+
+    def cancel_preview(self):
+        self.preview_generation += 1
+        if self.demo_root is not None and self.demo is not None:
+            self.demo_root.removeCallbacks(self.demo)
+        self.demo = None
+        self.demo_root = None
 
     def clear_engine(self):
+        self.engine_generation += 1
+        if self.engine_root is not None and self.tick is not None:
+            self.engine_root.removeCallbacks(self.tick)
+        self.tick = None
         for overlay,drawable in getattr(self,'layers',[]):
             try: overlay.remove(drawable)
             except Exception: pass
         self.layers=[]
         self.effects=[]
         self.running=False
+        self.engine_root=None
+        self.last=None
 
     def render(self,root):
         now=time.monotonic()
@@ -225,10 +249,13 @@ class GhostPlugin(BasePlugin):
         GD=jclass('android.graphics.drawable.GradientDrawable')
         Color=jclass('android.graphics.Color')
         used=0
+        custom_color=self.custom_rgb()
+        custom_width=(1.2,2.5,5)[max(0,min(2,int(self.get_setting('custom_width',1))))]
+        custom_alpha=(.30,.65,1)[max(0,min(2,int(self.get_setting('custom_alpha',2))))]
         if not hasattr(self,'layers'): self.layers=[]
         def dot(x,y,w,h,c,alpha,shape=1,stroke=0):
             nonlocal used
-            if used>=300 or alpha<3: return
+            if used>=120 or alpha<3: return
             if used>=len(self.layers):
                 d=GD(); overlay.add(d); self.layers.append((overlay,d))
             d=self.layers[used][1]; used+=1
@@ -242,9 +269,9 @@ class GhostPlugin(BasePlugin):
         for born,m,x,y,prev,k,dur,tap,den,seed,glow,rings in self.effects:
             t=(now-born)/(dur*(.95 if m in (0,3,8,10) else .62)); a=220*(1-t)**1.4; c=COLORS[m]; n=(3,5,7)[den]
             if m==12:
-                c=self.custom_rgb()
-                r=k*(1.2,2.5,5)[max(0,min(2,int(self.get_setting('custom_width',1))))]
-                a*= (.30,.65,1)[max(0,min(2,int(self.get_setting('custom_alpha',2))))]
+                c=custom_color
+                r=k*custom_width
+                a*=custom_alpha
                 if glow:
                     line(*prev,x,y,r*2.8,c,a*.07); line(*prev,x,y,r*1.7,c,a*.20)
                 line(*prev,x,y,r,c,a)
@@ -306,6 +333,11 @@ class GhostPlugin(BasePlugin):
 
     def on_plugin_unload(self):
         self.active=False
-        self.preview_generation+=1
+        self.cancel_preview()
         self.clear_engine()
         self.last_activity=None
+        for hook in self.hooks:
+            if hook is not None:
+                try: hook.unhook()
+                except Exception: pass
+        self.hooks=[]
