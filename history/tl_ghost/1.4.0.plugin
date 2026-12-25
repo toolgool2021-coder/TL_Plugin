@@ -1,0 +1,311 @@
+from base_plugin import BasePlugin, MethodHook
+from java import jclass
+from ui.settings import Header, Switch, Selector, Text, Divider
+import math, random, time
+
+__id__ = 'tl_ghost'
+__name__ = 'TL Ghost'
+__description__ = 'Визуальные эффекты касаний и свайпов'
+__author__ = 'Toolgool'
+__version__ = '1.4.0'
+__min_version__ = '11.12.0'
+__category__ = ['appearance', 'fun']
+__icon__ = 'TLplugins/18'
+
+MODES = ['Призрачный шлейф','Неоновая лента','Огненные искры','Снежинки','Электрическая дуга','Звёздная пыль','Радужный след','Ударная волна','Лепестки','Золотые звёзды','Цифровой дождь','Орбитальные кольца','Классический след']
+COLORS = [0xB5A0FF,0x00FFCC,0xFF792E,0xA8EFFF,0xB9C7FF,0xC97AFF,0xFFFFFF,0x80DFFF,0xFF91BE,0xFFD36A,0x39FF75,0xA66CFF,0xFFFFFF]
+CUSTOM_NAMES = ['Белый','Голубой','Синий','Фиолетовый','Розовый','Красный','Оранжевый','Жёлтый','Зелёный','Бирюзовый','Чёрный']
+CUSTOM_COLORS = [0xffffff,0x63cfff,0x4169ff,0xa66cff,0xff65ba,0xff4040,0xff962f,0xffdf45,0x55ed78,0x00e0c5,0x101010]
+
+class TouchHook(MethodHook):
+    def __init__(self, plugin):
+        self.plugin = plugin
+    def before_hooked_method(self, param):
+        try:
+            activity = param.thisObject
+            if self.plugin.launch_class.isInstance(activity):
+                self.plugin.touch(activity, param.args[0])
+        except Exception:
+            pass
+
+class DecorTouchHook(MethodHook):
+    def __init__(self, plugin):
+        self.plugin = plugin
+    def before_hooked_method(self, param):
+        try:
+            view = param.thisObject
+            if not str(view.getClass().getName()).endswith('DecorView'):
+                return
+            context = view.getContext()
+            for _ in range(8):
+                if self.plugin.launch_class.isInstance(context):
+                    self.plugin.touch(context, param.args[0])
+                    return
+                context = context.getBaseContext()
+        except Exception:
+            pass
+
+class GhostPlugin(BasePlugin):
+    def on_plugin_load(self):
+        self.frames = []
+        self.preview_generation = 0
+        self.last_activity = None
+        self.last = None
+        self.last_time = 0
+        self.root = None
+        self.active = True
+        self.layers = []
+        self.effects = []
+        self.running = False
+        self.engine_root = None
+        Class = jclass('java.lang.Class')
+        self.launch_class = Class.forName('org.telegram.ui.LaunchActivity')
+        motion = Class.forName('android.view.MotionEvent')
+        self.hook_ready = False
+        cls = self.launch_class
+        while cls is not None:
+            try:
+                method = cls.getDeclaredMethod('dispatchTouchEvent', motion)
+                self.hook_method(method, TouchHook(self))
+                self.hook_ready = True
+                break
+            except Exception:
+                cls = cls.getSuperclass()
+        if not self.hook_ready:
+            for name in ('com.android.internal.policy.DecorView', 'android.view.ViewGroup'):
+                try:
+                    method = Class.forName(name).getDeclaredMethod('dispatchTouchEvent', motion)
+                    self.hook_method(method, DecorTouchHook(self))
+                    self.hook_ready = True
+                    break
+                except Exception:
+                    pass
+
+    def create_settings(self):
+        return [Header(text='Основные'), Switch(key='enabled',text='Включить эффекты',default=True,icon='msg_settings'), Selector(key='style_v2',text='Эффект',default=0,items=MODES,icon='msg_list',on_change=self.preview), Text(text='Предпросмотр',icon='msg_play',accent=True,on_click=self.preview), Divider(text='Проведите пальцем по экрану или запустите демонстрацию.'), Header(text='Классический след'), Text(text='Выбрать цвет следа',icon='msg_palette',on_click=self.color_picker), Selector(key='custom_width',text='Толщина',default=1,items=['Тонкий','Средний','Толстый']), Selector(key='custom_alpha',text='Прозрачность',default=2,items=['Высокая','Средняя','Низкая']), Selector(key='custom_length',text='Длина шлейфа',default=1,items=['Короткий','Средний','Длинный']), Divider(text='Эти параметры применяются только к классическому следу.'), Header(text='Анимация'), Selector(key='density',text='Интенсивность',default=1,items=['Низкая','Средняя','Высокая']), Selector(key='size',text='Размер',default=1,items=['Маленький','Средний','Большой']), Selector(key='speed',text='Длительность',default=1,items=['Быстро','Обычно','Долго']), Switch(key='glow',text='Мягкое свечение',default=True), Switch(key='rings',text='Акцент при касании',default=True), Switch(key='trail',text='Эффекты при свайпе',default=True), Divider(), Text(text='TL Ghost 1.4.0',subtext='Toolgool • 13 эффектов')]
+
+    def custom_rgb(self):
+        try: return int(self.get_setting('custom_rgb',-1)) & 0xffffff if int(self.get_setting('custom_rgb',-1))>=0 else CUSTOM_COLORS[max(0,min(10,int(self.get_setting('custom_color',1))))]
+        except Exception: return 0x63cfff
+
+    def color_picker(self,*args):
+        from java import dynamic_proxy
+        import colorsys
+        plugin=self
+        activity=self.last_activity
+        if activity is None: activity=jclass('org.telegram.ui.LaunchActivity').instance
+        if activity is None: return
+        Runnable=jclass('java.lang.Runnable')
+        class Open(dynamic_proxy(Runnable)):
+            def run(self):
+                try: plugin.show_palette(activity,colorsys)
+                except Exception as e: plugin.log(str(e))
+        activity.runOnUiThread(Open())
+
+    def show_palette(self,activity,colorsys):
+        from java import dynamic_proxy, jarray, jint
+        plugin=self
+        Linear=jclass('android.widget.LinearLayout'); Frame=jclass('android.widget.FrameLayout'); View=jclass('android.view.View'); TextView=jclass('android.widget.TextView'); GD=jclass('android.graphics.drawable.GradientDrawable'); Orientation=jclass('android.graphics.drawable.GradientDrawable$Orientation'); Listener=jclass('android.view.View$OnTouchListener'); Click=jclass('android.content.DialogInterface$OnClickListener')
+        scale=float(activity.getResources().getDisplayMetrics().density)
+        def dp(n): return int(n*scale+.5)
+        def signed(c): return (int(c)&0xffffff)-16777216
+        def rgb(h,s,v):
+            r,g,b=colorsys.hsv_to_rgb(h%1,s,v); return (round(r*255)<<16)|(round(g*255)<<8)|round(b*255)
+        def gradient(orientation,colors):
+            d=GD(orientation,jarray(jint)(colors)); return d
+        old=self.custom_rgb(); hsv=list(colorsys.rgb_to_hsv(((old>>16)&255)/255,((old>>8)&255)/255,(old&255)/255))
+        layout=Linear(activity); layout.setOrientation(1); layout.setPadding(dp(20),dp(12),dp(20),dp(12))
+        square=Frame(activity); layout.addView(square,Linear.LayoutParams(-1,dp(210)))
+        sat=View(activity); square.addView(sat,Frame.LayoutParams(-1,-1))
+        shade=View(activity); shade.setBackground(gradient(Orientation.TOP_BOTTOM,[0,-16777216])); square.addView(shade,Frame.LayoutParams(-1,-1))
+        marker=View(activity); md=GD(); md.setShape(1); md.setColor(0); md.setStroke(dp(3),-1); marker.setBackground(md); square.addView(marker,Frame.LayoutParams(dp(22),dp(22)))
+        hue=Frame(activity); lp=Linear.LayoutParams(-1,dp(34)); lp.topMargin=dp(14); layout.addView(hue,lp)
+        hue.setBackground(gradient(Orientation.LEFT_RIGHT,[signed(rgb(i/6,1,1)) for i in range(7)]))
+        hm=View(activity); hd=GD(); hd.setShape(1); hd.setColor(0); hd.setStroke(dp(3),-1); hm.setBackground(hd); hue.addView(hm,Frame.LayoutParams(dp(24),dp(24)))
+        sample=TextView(activity); sample.setGravity(17); sample.setTextSize(17); lp=Linear.LayoutParams(-1,dp(48)); lp.topMargin=dp(14); layout.addView(sample,lp)
+        def update():
+            c=rgb(*hsv); sat.setBackground(gradient(Orientation.LEFT_RIGHT,[-1,signed(rgb(hsv[0],1,1))])); marker.setTranslationX(hsv[1]*max(0,square.getWidth()-dp(22))); marker.setTranslationY((1-hsv[2])*max(0,square.getHeight()-dp(22))); hm.setTranslationX(hsv[0]*max(0,hue.getWidth()-dp(24))); hm.setTranslationY(dp(5)); sample.setBackgroundColor(signed(c)); sample.setText('#%06X'%c); sample.setTextColor(-16777216 if (0.299*((c>>16)&255)+0.587*((c>>8)&255)+0.114*(c&255))>150 else -1)
+        class Drag(dynamic_proxy(Listener)):
+            def __init__(self,is_hue): super().__init__(); self.is_hue=is_hue
+            def onTouch(self,v,e):
+                if e.getActionMasked() in (0,2,1):
+                    x=max(0,min(1,float(e.getX())/max(1,v.getWidth())))
+                    if self.is_hue: hsv[0]=x
+                    else: hsv[1]=x; hsv[2]=1-max(0,min(1,float(e.getY())/max(1,v.getHeight())))
+                    update()
+                return True
+        square.setOnTouchListener(Drag(False)); hue.setOnTouchListener(Drag(True))
+        class Save(dynamic_proxy(Click)):
+            def onClick(self,d,w):
+                plugin.set_setting('custom_rgb',rgb(*hsv)); plugin.set_setting('style_v2',12); plugin.preview()
+        class Init(dynamic_proxy(jclass('java.lang.Runnable'))):
+            def run(self): update()
+        builder=jclass('android.app.AlertDialog$Builder')(activity); builder.setTitle('Цвет классического следа'); builder.setView(layout); builder.setPositiveButton('Применить',Save()); builder.setNegativeButton('Отмена',None); builder.show(); square.post(Init())
+
+    def preview(self,*args):
+        try:
+            activity=self.last_activity
+            if activity is None:
+                activity=jclass('org.telegram.ui.LaunchActivity').instance
+            root=activity.getWindow().getDecorView()
+            self.preview_generation+=1
+            generation=self.preview_generation
+            from java import dynamic_proxy
+            plugin=self
+            class Demo(dynamic_proxy(jclass('java.lang.Runnable'))):
+                def __init__(self):
+                    super().__init__()
+                    self.i=0
+                def run(self):
+                    if not plugin.active or generation!=plugin.preview_generation or self.i>=32: return
+                    t=self.i/31.0
+                    x=root.getWidth()*(.18+.64*t)
+                    y=root.getHeight()*(.52+.09*math.sin(t*math.tau*2))
+                    plugin.emit(root,x,y,self.i==0)
+                    self.i+=1
+                    root.postDelayed(self,35)
+            root.post(Demo())
+        except Exception: pass
+
+    def touch(self,activity,event):
+        self.last_activity=activity
+        if not self.active or not self.get_setting('enabled',True): return
+        action=event.getActionMasked()
+        if action not in (0,2):
+            self.last=None
+            return
+        now=time.monotonic()
+        if action==2 and (not self.get_setting('trail',True) or now-self.last_time<.024): return
+        self.last_time=now
+        root=activity.getWindow().getDecorView()
+        x,y=float(event.getX()),float(event.getY())
+        self.emit(root,x,y,action==0)
+
+    def emit(self,root,x,y,tap):
+        from java import dynamic_proxy
+        mode=int(self.get_setting('style_v2',0))%len(MODES)
+        density=max(0,min(2,int(self.get_setting('density',1))))
+        size=(.75,1,1.4)[max(0,min(2,int(self.get_setting('size',1))))]*float(root.getResources().getDisplayMetrics().density)
+        duration=(.65,1,1.5)[max(0,min(2,int(self.get_setting('speed',1))))]
+        if mode==12: duration *= (.45,1,1.8)[max(0,min(2,int(self.get_setting('custom_length',1))))]
+        if getattr(self,'engine_root',None)!=root:
+            self.clear_engine()
+            self.engine_root=root
+        if not hasattr(self,'effects'): self.effects=[]
+        if len(self.effects)>=32: self.effects.pop(0)
+        prev=self.last if not tap and self.last else (x,y)
+        self.last=(x,y)
+        self.effects.append((time.monotonic(),mode,x,y,prev,size,duration,tap,density,random.random()*6.28,bool(self.get_setting('glow',True)),bool(self.get_setting('rings',True))))
+        if getattr(self,'running',False): return
+        self.running=True
+        plugin=self
+        class Tick(dynamic_proxy(jclass('java.lang.Runnable'))):
+            def run(self):
+                try:
+                    if not plugin.active or plugin.engine_root!=root: return
+                    plugin.render(root)
+                    if plugin.effects: root.postDelayed(self,20)
+                    else: plugin.running=False
+                except Exception:
+                    plugin.clear_engine()
+        root.post(Tick())
+
+    def clear_engine(self):
+        for overlay,drawable in getattr(self,'layers',[]):
+            try: overlay.remove(drawable)
+            except Exception: pass
+        self.layers=[]
+        self.effects=[]
+        self.running=False
+
+    def render(self,root):
+        now=time.monotonic()
+        self.effects=[e for e in self.effects if now-e[0]<e[6]*(.95 if e[1] in (0,3,8,10) else .62)]
+        overlay=root.getOverlay()
+        GD=jclass('android.graphics.drawable.GradientDrawable')
+        Color=jclass('android.graphics.Color')
+        used=0
+        if not hasattr(self,'layers'): self.layers=[]
+        def dot(x,y,w,h,c,alpha,shape=1,stroke=0):
+            nonlocal used
+            if used>=300 or alpha<3: return
+            if used>=len(self.layers):
+                d=GD(); overlay.add(d); self.layers.append((overlay,d))
+            d=self.layers[used][1]; used+=1
+            d.setShape(shape); c=int(c)&0xffffff; c=c|0xff000000; c-=2**32
+            d.setColor(0 if stroke else c); d.setStroke(int(stroke),c if stroke else 0)
+            d.setBounds(int(x-w),int(y-h),int(x+w+1),int(y+h+1)); d.setAlpha(max(0,min(255,int(alpha))))
+        def line(x,y,xx,yy,r,c,a):
+            n=max(1,min(22,int(math.hypot(xx-x,yy-y)/max(1,r*.85))))
+            for i in range(n+1):
+                q=i/n; dot(x+(xx-x)*q,y+(yy-y)*q,r,r,c,a)
+        for born,m,x,y,prev,k,dur,tap,den,seed,glow,rings in self.effects:
+            t=(now-born)/(dur*(.95 if m in (0,3,8,10) else .62)); a=220*(1-t)**1.4; c=COLORS[m]; n=(3,5,7)[den]
+            if m==12:
+                c=self.custom_rgb()
+                r=k*(1.2,2.5,5)[max(0,min(2,int(self.get_setting('custom_width',1))))]
+                a*= (.30,.65,1)[max(0,min(2,int(self.get_setting('custom_alpha',2))))]
+                if glow:
+                    line(*prev,x,y,r*2.8,c,a*.07); line(*prev,x,y,r*1.7,c,a*.20)
+                line(*prev,x,y,r,c,a)
+            elif m in (0,1,6):
+                if m==6: c=int(Color.HSVToColor([float((born*220)%360),.85,1.0]))&0xffffff
+                r=k*(2+7*t if m==0 else 3*(1-t)+1)
+                if glow: line(*prev,x,y,r*2,c,a*.19)
+                line(*prev,x,y,r,c,a*.65 if m==0 else a)
+                if m==1: line(*prev,x,y,k*.8,0xffffff,a)
+                if m==0:
+                    for j in range(3):
+                        ang=seed+j*2.094; rr=k*(4+18*t)
+                        dot(x+math.cos(ang)*rr,y+math.sin(ang)*rr-12*k*t,rr*.55,rr*.8,c,a*.13)
+            elif m==7:
+                for i in range(3 if tap else 1):
+                    r=k*(4+48*t+i*8); dot(x,y,r,r,c,a/(i+1),1,max(1,int(k*(2-t)))); dot(x,y,r+2*k,r+2*k,c,a*.12,1,max(1,int(k*3)))
+            elif m==4:
+                px,py=prev
+                if tap: px,py=x-25*k,y-20*k
+                for i in range(1,6):
+                    q=i/5; xx=prev[0]+(x-prev[0])*q if not tap else x-25*k*(1-q); yy=prev[1]+(y-prev[1])*q if not tap else y-20*k*(1-q)
+                    if i<5: xx+=math.sin(seed+i*7)*8*k; yy+=math.cos(seed+i*9)*8*k
+                    line(px,py,xx,yy,k*1.1,c,a); line(px,py,xx,yy,k*.45,0xffffff,a)
+                    if i in (2,4):
+                        bx=xx+math.cos(seed+i)*k*18; by=yy+math.sin(seed+i)*k*18
+                        line(xx,yy,bx,by,k*.65,c,a*.7)
+                        line(bx,by,bx+k*5,by-k*7,k*.45,c,a*.5)
+                    px,py=xx,yy
+            elif m==11:
+                for i in range(3):
+                    ang=seed+i*math.tau/3+t*5; r=k*(9+30*t); xx=x+math.cos(ang)*r; yy=y+math.sin(ang)*r*.55
+                    dot(xx,yy,3*k,3*k,c,a); dot(x,y,r,r*.55,c,a*.18,1,1)
+            else:
+                for i in range(n):
+                    ang=seed+i*2.399; dx=math.cos(ang); dy=math.sin(ang); r=k*(2.5+ i%3)
+                    xx=x+dx*k*35*t; yy=y+dy*k*35*t
+                    if m==2:
+                        yy=y-k*(15*t+55*t*t); xx+=math.sin(seed+i+t*5)*k*8*t; col=0xffdf86 if i%2 else 0xff5722; dot(xx,yy,r*(1-t)+1,r*2*(1-t)+1,col,a); dot(xx,yy+3*k,r*.55,r*.9,0xfff2bd,a*.8)
+                        if glow: dot(xx,yy,r*2,r*3,0xff521c,a*.10)
+                    elif m==3:
+                        yy=y+k*40*t; xx+=math.sin(seed+i+t*4)*k*12; 
+                        for arm in range(6):
+                            q=arm*math.pi/3+seed+t; ex=xx+math.cos(q)*r*2; ey=yy+math.sin(q)*r*2; line(xx,yy,ex,ey,max(.55,k*.45),c,a)
+                    elif m==5:
+                        rr=k*(1+2*(.5+.5*math.sin(t*17+i*3))); col=(0xffffff,0x9b8cff,0x65cfff)[i%3]
+                        dot(xx,yy,rr,rr,col,a)
+                        if i%3==0:
+                            dot(xx,yy,rr*3,rr*.25,col,a*.8); dot(xx,yy,rr*.25,rr*3,col,a*.8)
+                    elif m==9:
+                        col=0xffffff if m==5 else c; r*=.7+.3*math.sin(t*12+i); dot(xx,yy,r*2,r*.35,col,a); dot(xx,yy,r*.35,r*2,col,a); dot(xx,yy,r*.6,r*.6,col,a)
+                    elif m==8:
+                        yy=y+k*45*t*t; xx+=math.sin(t*6+i)*k*12; dot(xx,yy,r*1.5,r*.7,c,a); dot(xx+r*.6,yy-r*.5,r*.7,r,c,a*.7)
+                    elif m==10:
+                        xx=x+(i-n/2)*k*6; yy=y+k*65*t+i*k*3; dot(xx,yy,k*1.5,k*4,c,a,0); dot(xx,yy-k*7,k,k*2,c,a*.35,0)
+            if tap and rings and m not in (7,12):
+                r=k*(5+22*t); dot(x,y,r,r,c,a*.35,1,max(1,int(k)))
+        for i in range(used,len(self.layers)): self.layers[i][1].setAlpha(0)
+        if not self.effects: self.clear_engine()
+
+    def on_plugin_unload(self):
+        self.active=False
+        self.preview_generation+=1
+        self.clear_engine()
+        self.last_activity=None

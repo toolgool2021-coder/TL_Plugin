@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T11:16:59.701367+00:00",
+  "generated_at": "2026-12-25T11:48:18.931231+00:00",
   "plugins": [
     {
       "id": "message_filter_cleaner",
@@ -278,7 +278,7 @@
       "id": "tl_ghost",
       "name": "TL Ghost",
       "description": "Визуальные эффекты касаний и свайпов",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "author": "Toolgool",
       "min_version": "11.12.0",
       "max_version": "",
@@ -292,13 +292,37 @@
       "metadata": {},
       "path": "plugin/TL_Ghost.plugin",
       "filename": "TL_Ghost.plugin",
-      "date": "2026-12-25T17:16:48+06:00",
-      "message": "Add TL Ghost 1.4.0 to plugin catalog",
-      "size": 18834,
+      "date": "2026-12-25T17:48:05+06:00",
+      "message": "Reduce Ghost rendering load and cancel animation callbacks",
+      "size": 19996,
       "current": true,
       "added_date": "2026-12-25T17:16:48+06:00",
-      "history": [],
-      "version_count": 1
+      "history": [
+        {
+          "id": "tl_ghost",
+          "name": "TL Ghost",
+          "description": "Визуальные эффекты касаний и свайпов",
+          "version": "1.4.0",
+          "author": "Toolgool",
+          "min_version": "11.12.0",
+          "max_version": "",
+          "deprecated": false,
+          "experimental": false,
+          "categories": [
+            "appearance",
+            "fun"
+          ],
+          "icon": "TLplugins/18",
+          "metadata": {},
+          "path": "history/tl_ghost/1.4.0.plugin",
+          "filename": "tl_ghost-1.4.0.plugin",
+          "date": "2026-12-25T17:16:48+06:00",
+          "message": "Add TL Ghost 1.4.0 to plugin catalog",
+          "size": 18834,
+          "current": false
+        }
+      ],
+      "version_count": 2
     },
     {
       "id": "TLMDDeleter",
